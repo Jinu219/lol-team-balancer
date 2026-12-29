@@ -54,6 +54,9 @@ const STORAGE_KEYS = {
   SETTINGS: 'lol_balancer_settings_v2',
   FEARLESS: 'lol_balancer_fearless_v1',
   RECORDS: 'lol_balancer_records_v1',
+  TIER_PROFILES: 'lol_balancer_tier_profiles_v1',
+  CLOUD_SYNC: 'lol_balancer_cloud_sync_v1',
+  THEME: 'lol_balancer_theme_v1',
 };
 
 const CHAMPIONS = Array.isArray(window.LOL_CHAMPIONS) ? window.LOL_CHAMPIONS : [];
@@ -128,15 +131,28 @@ function createEmptyRecordDraft() {
 // State
 // =========================================================
 const state = {
-  players: [], // { id, name, tier, mmr, roles: [], fixTeam: 'NONE'|'BLUE'|'RED', fixLane: 'NONE'|'TOP'..., active: true }
+  players: [], // { id, name, tier, mmr, laneTiers?: {}, roles: [], fixTeam, fixLane, active }
   pairs: [],   // { id, a: playerId, b: playerId }
-  roster: [],  // Saved frequent friends
+  roster: [],  // { id, name, tier, mmr, laneTiers?: {}, roles: [], signatureChampId?: string, fearlessExempt?: boolean }
+  tierProfiles: {}, // { [playerName]: { manualTier: '', manualRating: null, laneTiers: {}, note: '' } }
   settings: {
     balanceMode: 'PAIR_MATCH', // 'PAIR_MATCH' | 'LANE_MATCH' | 'TOTAL_ONLY' | 'RANDOM'
     useRoles: true,
+    useLaneTiers: false,
     pairSameLane: true,
     preventRepeat: true,
     randomness: 30,
+  },
+  theme: 'light', // 'light' | 'dark'
+  cloud: {
+    provider: 'none', // 'none' | 'firebase' | 'supabase'
+    url: '',
+    key: '',
+    roomId: 'main',
+    discordWebhook: '',
+    status: 'offline', // 'offline' | 'online' | 'syncing' | 'error'
+    lastSyncAt: 0,
+    updatedAt: 0,
   },
   mainView: 'team', // 'team' | 'records'
   fearless: {
@@ -151,10 +167,10 @@ const state = {
     tagFilter: 'ALL',
     hideBanned: false,
   },
-  records: [], // [{ id, date, label, durationMin, winner: 'BLUE'|'RED', blue: [...], red: [...], createdAt }]
+  records: [],
   recordsUI: {
     formOpen: false,
-    subtab: 'overview', // 'overview' | 'matchups' | 'champions' | 'history'
+    subtab: 'overview',
     sortKey: 'games',
     sortDir: 'desc',
     minGamesFilter: 1,
@@ -164,13 +180,13 @@ const state = {
     expandedMatchIds: {},
     matchTabById: {},
     draft: createEmptyRecordDraft(),
-    roflPending: [], // Parsed .rofl replay objects waiting for optional name confirm / 1-click save
+    roflPending: [],
   },
-  currentMatch: null, // { blue: [player x5], red: [player x5], mode, metrics }
-  history: [],        // Recent generated matches (up to 6)
+  currentMatch: null,
+  history: [],
   historyIdx: -1,
-  selectedSlot: null, // { team: 'blue'|'red', laneIdx: 0..4 } for manual swap
-  pairingSourceId: null, // playerId currently picking a 맞밸 partner
+  selectedSlot: null,
+  pairingSourceId: null,
   lastSignature: null,
 };
 
@@ -205,6 +221,8 @@ const els = {
   balanceModeGroup: document.getElementById('balance-mode-group'),
   btnSyncRecordTiers: document.getElementById('btn-sync-record-tiers'),
   chkUseRoles: document.getElementById('chk-use-roles'),
+  laneTiersWrap: document.getElementById('lane-tiers-wrap'),
+  chkUseLaneTiers: document.getElementById('chk-use-lane-tiers'),
   pairSameLaneWrap: document.getElementById('pair-same-lane-wrap'),
   chkPairSameLane: document.getElementById('chk-pair-same-lane'),
   chkPreventRepeat: document.getElementById('chk-prevent-repeat'),
@@ -218,6 +236,8 @@ const els = {
   btnSwapSides: document.getElementById('btn-swap-sides'),
   btnClearFixes: document.getElementById('btn-clear-fixes'),
   btnCopyResult: document.getElementById('btn-copy-result'),
+  btnShareMatchLink: document.getElementById('btn-share-match-link'),
+  btnDiscordMatch: document.getElementById('btn-discord-match'),
 
   matchSummary: document.getElementById('match-summary'),
   blueTotalMmr: document.getElementById('blue-total-mmr'),
@@ -243,9 +263,37 @@ const els = {
   btnOpenRoster: document.getElementById('btn-open-roster'),
   btnSaveToRoster: document.getElementById('btn-save-to-roster'),
   rosterCountBadge: document.getElementById('roster-count-badge'),
+  rosterAddForm: document.getElementById('roster-add-form'),
+  rosterInputName: document.getElementById('roster-input-name'),
+  rosterInputTier: document.getElementById('roster-input-tier'),
+  rosterInputSig: document.getElementById('roster-input-sig'),
+  rosterInputExempt: document.getElementById('roster-input-exempt'),
   rosterList: document.getElementById('roster-list'),
   btnRosterClear: document.getElementById('btn-roster-clear'),
 
+  btnOpenSync: document.getElementById('btn-open-sync'),
+  syncStatusDot: document.getElementById('sync-status-dot'),
+  syncStatusLabel: document.getElementById('sync-status-label'),
+  syncModalStatePill: document.getElementById('sync-modal-state-pill'),
+  syncProviderGroup: document.getElementById('sync-provider-group'),
+  syncFieldsWrap: document.getElementById('sync-fields-wrap'),
+  syncUrlLabel: document.getElementById('sync-url-label'),
+  syncInputUrl: document.getElementById('sync-input-url'),
+  syncKeyWrap: document.getElementById('sync-key-wrap'),
+  syncInputKey: document.getElementById('sync-input-key'),
+  syncInputRoom: document.getElementById('sync-input-room'),
+  syncSetupGuide: document.getElementById('sync-setup-guide'),
+  btnSyncConnect: document.getElementById('btn-sync-connect'),
+  btnSyncPull: document.getElementById('btn-sync-pull'),
+  btnSyncPush: document.getElementById('btn-sync-push'),
+  btnCopyShareSnapshot: document.getElementById('btn-copy-share-snapshot'),
+  btnCopyDbInvite: document.getElementById('btn-copy-db-invite'),
+  discordStatusPill: document.getElementById('discord-status-pill'),
+  inputDiscordWebhook: document.getElementById('input-discord-webhook'),
+  btnSaveDiscord: document.getElementById('btn-save-discord'),
+  btnTestDiscord: document.getElementById('btn-test-discord'),
+
+  btnThemeToggle: document.getElementById('btn-theme-toggle'),
   mainViewTabs: document.getElementById('main-view-tabs'),
   teamHeaderActions: document.getElementById('team-header-actions'),
   workspaceTeam: document.getElementById('workspace-team'),
@@ -299,6 +347,7 @@ const els = {
   fearlessCustomCount: document.getElementById('fearless-custom-count'),
   btnFearlessSyncNames: document.getElementById('btn-fearless-sync-names'),
   btnFearlessCopy: document.getElementById('btn-fearless-copy'),
+  btnDiscordFearless: document.getElementById('btn-discord-fearless'),
   btnFearlessReset: document.getElementById('btn-fearless-reset'),
   fearlessGameTabs: document.getElementById('fearless-game-tabs'),
   fearlessExcludedPill: document.getElementById('fearless-excluded-pill'),
@@ -367,7 +416,19 @@ function shuffled(arr) {
   return copy;
 }
 
-function saveState() {
+function applyTheme(theme = state.theme) {
+  const isDark = theme === 'dark';
+  state.theme = isDark ? 'dark' : 'light';
+  document.body.classList.toggle('theme-dark', isDark);
+  if (els.btnThemeToggle) {
+    els.btnThemeToggle.textContent = isDark ? '라이트' : '다크';
+  }
+}
+
+let cloudPushTimer = null;
+let cloudPullTimer = null;
+
+function saveState({ skipCloud = false } = {}) {
   try {
     localStorage.setItem(STORAGE_KEYS.PLAYERS, JSON.stringify(state.players));
     localStorage.setItem(STORAGE_KEYS.PAIRS, JSON.stringify(state.pairs));
@@ -378,8 +439,41 @@ function saveState() {
       JSON.stringify({ ...state.fearless, mainView: state.mainView })
     );
     localStorage.setItem(STORAGE_KEYS.RECORDS, JSON.stringify(state.records));
+    localStorage.setItem(STORAGE_KEYS.TIER_PROFILES, JSON.stringify(state.tierProfiles));
+    localStorage.setItem(STORAGE_KEYS.THEME, state.theme);
+    localStorage.setItem(
+      STORAGE_KEYS.CLOUD_SYNC,
+      JSON.stringify({
+        provider: state.cloud.provider,
+        url: state.cloud.url,
+        key: state.cloud.key,
+        roomId: state.cloud.roomId,
+        discordWebhook: state.cloud.discordWebhook,
+        updatedAt: state.cloud.updatedAt,
+      })
+    );
   } catch (_) {
     // Ignore quota errors
+  }
+
+  if (!skipCloud && state.cloud.provider !== 'none' && state.cloud.url) {
+    state.cloud.updatedAt = Date.now();
+    try {
+      localStorage.setItem(
+        STORAGE_KEYS.CLOUD_SYNC,
+        JSON.stringify({
+          provider: state.cloud.provider,
+          url: state.cloud.url,
+          key: state.cloud.key,
+          roomId: state.cloud.roomId,
+          discordWebhook: state.cloud.discordWebhook,
+          updatedAt: state.cloud.updatedAt,
+        })
+      );
+    } catch (_) {
+      // Ignore
+    }
+    scheduleCloudPush();
   }
 }
 
@@ -497,7 +591,69 @@ function migratePlayerTierObj(item) {
   if (isLegacyTier || !Number.isFinite(nextMmr) || nextMmr <= 0) {
     nextMmr = tierDef.mmr;
   }
-  return { ...item, tier: nextTier, mmr: Math.round(nextMmr) };
+  const cleanLaneTiers = {};
+  if (item.laneTiers && typeof item.laneTiers === 'object') {
+    for (const lane of LANES) {
+      const lt = item.laneTiers[lane.id];
+      if (lt && TIER_MAP[lt]) cleanLaneTiers[lane.id] = lt;
+    }
+  }
+  const signatureChampId =
+    typeof item.signatureChampId === 'string' && CHAMPION_MAP[item.signatureChampId]
+      ? item.signatureChampId
+      : '';
+  return {
+    ...item,
+    tier: nextTier,
+    mmr: Math.round(nextMmr),
+    laneTiers: cleanLaneTiers,
+    signatureChampId,
+    fearlessExempt: item.fearlessExempt !== false,
+  };
+}
+
+function getRosterMemberByName(name) {
+  const clean = String(name || '').trim();
+  if (!clean) return null;
+  return state.roster.find((m) => m.name.trim() === clean) || null;
+}
+
+function getPlayerSignatureRule(name) {
+  const clean = String(name || '').trim();
+  if (!clean) return null;
+  const member = getRosterMemberByName(clean);
+  if (member && member.signatureChampId && CHAMPION_MAP[member.signatureChampId]) {
+    return {
+      champId: member.signatureChampId,
+      exempt: member.fearlessExempt !== false,
+    };
+  }
+  if (clean === '오승민' && CHAMPION_MAP.Nautilus) {
+    return { champId: 'Nautilus', exempt: true };
+  }
+  return null;
+}
+
+function getPlayerEffectiveMmr(player, laneId = null) {
+  if (!player) return 1200;
+  if (state.settings.useLaneTiers && laneId && LANE_MAP[laneId]) {
+    const cleanName = String(player.name || '').trim();
+    const profile = cleanName ? state.tierProfiles[cleanName] : null;
+    const profLaneTier = profile?.laneTiers?.[laneId];
+    if (profLaneTier && TIER_MAP[profLaneTier]) {
+      return TIER_MAP[profLaneTier].mmr;
+    }
+    const pLaneTier = player.laneTiers?.[laneId];
+    if (pLaneTier && TIER_MAP[pLaneTier]) {
+      return TIER_MAP[pLaneTier].mmr;
+    }
+    const rosterMember = getRosterMemberByName(cleanName);
+    const rLaneTier = rosterMember?.laneTiers?.[laneId];
+    if (rLaneTier && TIER_MAP[rLaneTier]) {
+      return TIER_MAP[rLaneTier].mmr;
+    }
+  }
+  return Number.isFinite(Number(player.mmr)) ? Number(player.mmr) : 1200;
 }
 
 function loadState() {
@@ -508,6 +664,13 @@ function loadState() {
     const s = localStorage.getItem(STORAGE_KEYS.SETTINGS);
     const f = localStorage.getItem(STORAGE_KEYS.FEARLESS);
     const rec = localStorage.getItem(STORAGE_KEYS.RECORDS);
+    const tp = localStorage.getItem(STORAGE_KEYS.TIER_PROFILES);
+    const cs = localStorage.getItem(STORAGE_KEYS.CLOUD_SYNC);
+    const th = localStorage.getItem(STORAGE_KEYS.THEME);
+
+    if (th === 'dark' || th === 'light') {
+      state.theme = th;
+    }
     if (p) {
       const parsedPlayers = JSON.parse(p);
       if (Array.isArray(parsedPlayers)) state.players = parsedPlayers.map(migratePlayerTierObj);
@@ -525,6 +688,26 @@ function loadState() {
         state.records = parsed.map(normalizeRecordEntry).filter(Boolean);
       }
     }
+    if (tp) {
+      const parsedTp = JSON.parse(tp);
+      if (parsedTp && typeof parsedTp === 'object') {
+        state.tierProfiles = parsedTp;
+      }
+    }
+    if (cs) {
+      const parsedCs = JSON.parse(cs);
+      if (parsedCs && typeof parsedCs === 'object') {
+        state.cloud = {
+          ...state.cloud,
+          provider: parsedCs.provider === 'firebase' || parsedCs.provider === 'supabase' ? parsedCs.provider : 'none',
+          url: typeof parsedCs.url === 'string' ? parsedCs.url : '',
+          key: typeof parsedCs.key === 'string' ? parsedCs.key : '',
+          roomId: typeof parsedCs.roomId === 'string' && parsedCs.roomId ? parsedCs.roomId : 'main',
+          discordWebhook: typeof parsedCs.discordWebhook === 'string' ? parsedCs.discordWebhook : '',
+          updatedAt: Number.isFinite(Number(parsedCs.updatedAt)) ? Number(parsedCs.updatedAt) : 0,
+        };
+      }
+    }
 
     // Clean orphaned pairs
     const validIds = new Set(state.players.map((pl) => pl.id));
@@ -532,6 +715,7 @@ function loadState() {
   } catch (_) {
     // Ignore parse errors
   }
+  applyTheme(state.theme);
 }
 
 function getActivePlayers() {
@@ -645,19 +829,31 @@ function resetInputRolesToAll() {
 // =========================================================
 // Player CRUD
 // =========================================================
-function addPlayer({ name, tier = 'TIER_2', mmr, roles = [], fixTeam = 'NONE', fixLane = 'NONE', active = true }) {
+function addPlayer({
+  name,
+  tier = 'TIER_2',
+  mmr,
+  roles = [],
+  laneTiers = {},
+  fixTeam = 'NONE',
+  fixLane = 'NONE',
+  active = true,
+}) {
   const cleanName = name.trim();
   if (!cleanName) return null;
 
+  const rosterMember = getRosterMemberByName(cleanName);
   const mappedTier = mapLegacyTierToInhouse(tier, mmr);
   const tierObj = TIER_MAP[mappedTier] || TIER_MAP['UNRANKED'];
   const finalMmr = Number.isFinite(Number(mmr)) && Number(mmr) > 0 ? Math.round(Number(mmr)) : tierObj.mmr;
+  const mergedLaneTiers = { ...(rosterMember?.laneTiers || {}), ...(laneTiers || {}) };
 
   const newPlayer = {
     id: uid('p_'),
     name: cleanName,
     tier: tierObj.id,
     mmr: finalMmr,
+    laneTiers: mergedLaneTiers,
     roles: Array.isArray(roles) ? roles.filter((r) => LANE_MAP[r]) : [],
     fixTeam,
     fixLane,
@@ -867,11 +1063,13 @@ function countRoleMatches(team, useRoles) {
 }
 
 function computeMatchMetrics(blue, red, activePairs = getActivePairs()) {
-  const blueTotal = blue.reduce((s, p) => s + p.mmr, 0);
-  const redTotal = red.reduce((s, p) => s + p.mmr, 0);
+  const blueTotal = blue.reduce((s, p, idx) => s + getPlayerEffectiveMmr(p, LANES[idx].id), 0);
+  const redTotal = red.reduce((s, p, idx) => s + getPlayerEffectiveMmr(p, LANES[idx].id), 0);
   const teamDiff = Math.abs(blueTotal - redTotal);
 
-  const laneDiffs = LANES.map((_, idx) => Math.abs(blue[idx].mmr - red[idx].mmr));
+  const laneDiffs = LANES.map((lane, idx) =>
+    Math.abs(getPlayerEffectiveMmr(blue[idx], lane.id) - getPlayerEffectiveMmr(red[idx], lane.id))
+  );
   const laneAvgDiff = Math.round(laneDiffs.reduce((s, d) => s + d, 0) / 5);
   const laneMaxDiff = Math.max(...laneDiffs);
 
@@ -1186,9 +1384,9 @@ function solveMatchedBalance(activePlayers, activePairs, settings, lastSignature
   const candidates = [];
 
   for (const sp of splits) {
-    const blueSum = sp.blue.reduce((s, p) => s + p.mmr, 0);
-    const redSum = sp.red.reduce((s, p) => s + p.mmr, 0);
-    const teamDiff = Math.abs(blueSum - redSum);
+    const baseBlueSum = sp.blue.reduce((s, p) => s + getPlayerEffectiveMmr(p), 0);
+    const baseRedSum = sp.red.reduce((s, p) => s + getPlayerEffectiveMmr(p), 0);
+    const baseTeamDiff = Math.abs(baseBlueSum - baseRedSum);
 
     const bPerms = generateLanePerms(sp.blue);
     const rPerms = generateLanePerms(sp.red);
@@ -1218,7 +1416,9 @@ function solveMatchedBalance(activePlayers, activePairs, settings, lastSignature
         }
       }
 
-      const totalCost = teamDiff * 2.2 + bestBScore + bestRScore;
+      const bSum = bestB.reduce((s, p, idx) => s + getPlayerEffectiveMmr(p, LANES[idx].id), 0);
+      const rSum = bestR.reduce((s, p, idx) => s + getPlayerEffectiveMmr(p, LANES[idx].id), 0);
+      const totalCost = Math.abs(bSum - rSum) * 2.2 + bestBScore + bestRScore;
       candidates.push({ blue: bestB, red: bestR, cost: totalCost });
     } else {
       let bestSplitCost = Infinity;
@@ -1226,11 +1426,15 @@ function solveMatchedBalance(activePlayers, activePairs, settings, lastSignature
       let bestR = null;
 
       const redRolePen = sp.red.map((p) => LANES.map((l) => getRolePenalty(p, l.id, useRoles)));
+      const redLaneMmr = sp.red.map((p) => LANES.map((l) => getPlayerEffectiveMmr(p, l.id)));
 
       for (const bp of bPerms) {
         let blueRoleSum = 0;
+        let blueLaneTotal = 0;
         for (let laneIdx = 0; laneIdx < 5; laneIdx++) {
-          blueRoleSum += getRolePenalty(bp[laneIdx], LANES[laneIdx].id, useRoles);
+          const laneId = LANES[laneIdx].id;
+          blueRoleSum += getRolePenalty(bp[laneIdx], laneId, useRoles);
+          blueLaneTotal += getPlayerEffectiveMmr(bp[laneIdx], laneId);
         }
 
         const dp = new Float64Array(32).fill(Infinity);
@@ -1242,14 +1446,14 @@ function solveMatchedBalance(activePlayers, activePairs, settings, lastSignature
           if (base === Infinity) continue;
           const laneIdx = POPCOUNT_5[mask];
           const laneId = LANES[laneIdx].id;
-          const bMmr = bp[laneIdx].mmr;
+          const bMmr = getPlayerEffectiveMmr(bp[laneIdx], laneId);
 
           for (let rIdx = 0; rIdx < 5; rIdx++) {
             if (mask & (1 << rIdx)) continue;
             const rPlayer = sp.red[rIdx];
             if (rPlayer.fixLane !== 'NONE' && rPlayer.fixLane !== laneId) continue;
 
-            const diff = bMmr - rPlayer.mmr;
+            const diff = bMmr - redLaneMmr[rIdx][laneIdx];
             const laneMatchCost = (diff * diff) / 320 + Math.abs(diff) * 0.65;
             const stepCost = laneMatchCost + redRolePen[rIdx][laneIdx];
             const nextMask = mask | (1 << rIdx);
@@ -1263,18 +1467,20 @@ function solveMatchedBalance(activePlayers, activePairs, settings, lastSignature
 
         if (dp[31] === Infinity) continue;
 
-        const splitCost = teamDiff * 1.35 + blueRoleSum + dp[31];
+        const reconstructedR = new Array(5);
+        let curMask = 31;
+        let redLaneTotal = 0;
+        for (let laneIdx = 4; laneIdx >= 0; laneIdx--) {
+          const pickedR = choice[curMask];
+          reconstructedR[laneIdx] = sp.red[pickedR];
+          redLaneTotal += redLaneMmr[pickedR][laneIdx];
+          curMask ^= 1 << pickedR;
+        }
+        const laneTeamDiff = state.settings.useLaneTiers ? Math.abs(blueLaneTotal - redLaneTotal) : baseTeamDiff;
+        const splitCost = laneTeamDiff * 1.35 + blueRoleSum + dp[31];
         if (splitCost < bestSplitCost) {
           bestSplitCost = splitCost;
           bestB = bp;
-
-          const reconstructedR = new Array(5);
-          let curMask = 31;
-          for (let laneIdx = 4; laneIdx >= 0; laneIdx--) {
-            const pickedR = choice[curMask];
-            reconstructedR[laneIdx] = sp.red[pickedR];
-            curMask ^= 1 << pickedR;
-          }
           bestR = reconstructedR;
         }
       }
@@ -1390,12 +1596,14 @@ function renderSettings() {
   });
 
   els.chkUseRoles.checked = state.settings.useRoles;
+  if (els.chkUseLaneTiers) els.chkUseLaneTiers.checked = Boolean(state.settings.useLaneTiers);
   els.chkPairSameLane.checked = state.settings.pairSameLane;
   els.chkPreventRepeat.checked = state.settings.preventRepeat;
   els.sliderRandomness.value = state.settings.randomness;
 
   els.pairCard.classList.toggle('hidden', mode !== 'PAIR_MATCH');
   els.pairSameLaneWrap.classList.toggle('hidden', mode !== 'PAIR_MATCH');
+  if (els.laneTiersWrap) els.laneTiersWrap.classList.toggle('hidden', isNoTierMode(mode));
   els.randomnessRow.classList.toggle('hidden', mode === 'PAIR_MATCH' || mode === 'RANDOM');
 
   const r = state.settings.randomness;
@@ -1406,6 +1614,7 @@ function renderSettings() {
   else label = '넓은 랜덤';
 
   els.randomnessLabel.textContent = label;
+  renderSyncStatusUI();
 }
 
 function renderPairPanel() {
@@ -1512,8 +1721,13 @@ function renderPlayerList() {
 
       const teamFixClass = p.fixTeam === 'BLUE' ? 'active-blue' : p.fixTeam === 'RED' ? 'active-red' : '';
       const laneFixClass = p.fixLane !== 'NONE' ? 'active-lane' : '';
+      const sigRule = getPlayerSignatureRule(p.name);
+      const sigChamp = sigRule ? CHAMPION_MAP[sigRule.champId] : null;
+      const sigBadge = sigChamp
+        ? `<span class="sig-mini-pill" title="시그니처 챔피언: ${escapeHtml(sigChamp.name)}${sigRule.exempt ? ' (피어리스 면제)' : ''}">${escapeHtml(sigChamp.name)}</span>`
+        : '';
 
-      let pairBtnLabel = '⚖️ 맞밸';
+      let pairBtnLabel = '맞밸';
       let pairBtnClass = '';
       let pairBtnTitle = '맞밸 상대 지정하기';
       if (isPairingSource) {
@@ -1521,7 +1735,7 @@ function renderPlayerList() {
         pairBtnClass = 'picking';
         pairBtnTitle = '클릭하면 선택 취소';
       } else if (partner) {
-        pairBtnLabel = `⚖️ ${escapeHtml(partner.name)}`;
+        pairBtnLabel = `VS ${escapeHtml(partner.name)}`;
         pairBtnClass = 'paired';
         pairBtnTitle = `${partner.name}님과 맞밸 중 (클릭하면 해제)`;
       }
@@ -1532,6 +1746,7 @@ function renderPlayerList() {
             <input type="checkbox" title="이번 게임 참가 여부" data-action="toggle-active" data-id="${p.id}" ${!isBench ? 'checked' : ''} />
             <span class="player-index">${idx + 1}</span>
             <input type="text" class="player-name-input" data-action="edit-name" data-id="${p.id}" value="${escapeHtml(p.name)}" maxlength="20" />
+            ${sigBadge}
             <select class="player-tier-select tier-only" data-action="edit-tier" data-id="${p.id}">${tierOptions}</select>
             <input type="number" class="player-mmr-input tier-only" data-action="edit-mmr" data-id="${p.id}" value="${p.mmr}" min="0" max="5000" step="25" />
             <button type="button" class="pair-btn ${pairBtnClass}" data-action="pair-toggle" data-id="${p.id}" title="${pairBtnTitle}">${pairBtnLabel}</button>
@@ -1544,12 +1759,12 @@ function renderPlayerList() {
             <div class="fix-controls">
               <select class="fix-select ${teamFixClass}" data-action="fix-team" data-id="${p.id}" title="팀 고정 (Fix)">
                 <option value="NONE" ${p.fixTeam === 'NONE' ? 'selected' : ''}>팀 자유</option>
-                <option value="BLUE" ${p.fixTeam === 'BLUE' ? 'selected' : ''}>🔵 블루 Fix</option>
-                <option value="RED" ${p.fixTeam === 'RED' ? 'selected' : ''}>🔴 레드 Fix</option>
+                <option value="BLUE" ${p.fixTeam === 'BLUE' ? 'selected' : ''}>블루 Fix</option>
+                <option value="RED" ${p.fixTeam === 'RED' ? 'selected' : ''}>레드 Fix</option>
               </select>
               <select class="fix-select ${laneFixClass}" data-action="fix-lane" data-id="${p.id}" title="라인 고정 (Fix)">
                 <option value="NONE" ${p.fixLane === 'NONE' ? 'selected' : ''}>라인 자유</option>
-                ${LANES.map((l) => `<option value="${l.id}" ${p.fixLane === l.id ? 'selected' : ''}>📌 ${l.label}</option>`).join('')}
+                ${LANES.map((l) => `<option value="${l.id}" ${p.fixLane === l.id ? 'selected' : ''}>${l.label} Fix</option>`).join('')}
               </select>
             </div>
           </div>
@@ -1566,7 +1781,8 @@ function renderArena() {
   els.btnRerollUnfixed.disabled = !hasMatch;
   els.btnSwapSides.disabled = !hasMatch;
   els.btnCopyResult.disabled = !hasMatch;
-  els.btnRollText.textContent = hasMatch ? '다시 팀 짜기' : '랜덤 팀 짜기';
+  if (els.btnDiscordMatch) els.btnDiscordMatch.disabled = !hasMatch;
+  els.btnRollText.textContent = hasMatch ? '다시 추첨' : '팀 추첨하기';
 
   if (!hasMatch) {
     els.matchSummary.classList.add('hidden');
@@ -1628,7 +1844,16 @@ function renderArena() {
   // Board rows
   const renderCard = (player, teamKey, laneIdx) => {
     const lane = LANES[laneIdx];
-    const tierObj = TIER_MAP[player.tier] || TIER_MAP['UNRANKED'];
+    const cleanName = String(player.name || '').trim();
+    const profLaneTier = state.settings.useLaneTiers
+      ? state.tierProfiles[cleanName]?.laneTiers?.[lane.id] ||
+        player.laneTiers?.[lane.id] ||
+        getRosterMemberByName(cleanName)?.laneTiers?.[lane.id]
+      : null;
+    const effectiveTierId = profLaneTier && TIER_MAP[profLaneTier] ? profLaneTier : player.tier;
+    const tierObj = TIER_MAP[effectiveTierId] || TIER_MAP['UNRANKED'];
+    const effectiveMmr = getPlayerEffectiveMmr(player, lane.id);
+    const isLaneDiffMmr = state.settings.useLaneTiers && effectiveMmr !== player.mmr;
     const isFixedExact =
       player.fixTeam === (teamKey === 'blue' ? 'BLUE' : 'RED') && player.fixLane === lane.id;
     const isFixedPartial = !isFixedExact && (player.fixTeam !== 'NONE' || player.fixLane !== 'NONE');
@@ -1663,11 +1888,15 @@ function renderArena() {
                   data-team="${teamKey}"
                   data-lane-idx="${laneIdx}"
                   title="이 자리(팀+라인)에 고정(Fix) / 해제">
-            ${isFixedExact ? '📌 고정됨' : isFixedPartial ? '📌 부분Fix' : '📌 고정'}
+            ${isFixedExact ? '고정됨' : isFixedPartial ? '부분Fix' : '고정'}
           </button>
         </div>
         <div class="slot-bottom">
-          ${hideTier ? `<span class="slot-pref">${prefStr}</span>` : `<span class="slot-mmr">${player.mmr} pts</span>`}
+          ${
+            hideTier
+              ? `<span class="slot-pref">${prefStr}</span>`
+              : `<span class="slot-mmr">${effectiveMmr} pts${isLaneDiffMmr ? ' · 라인' : ''}</span>`
+          }
           ${roleTag}
         </div>
       </div>
@@ -1733,9 +1962,23 @@ function renderArena() {
   }
 }
 
+function initRosterFormOptions() {
+  if (els.rosterInputTier && els.rosterInputTier.options.length === 0) {
+    els.rosterInputTier.innerHTML = TIERS.map(
+      (t) => `<option value="${t.id}" ${t.id === 'TIER_2' ? 'selected' : ''}>${t.label}</option>`
+    ).join('');
+  }
+  if (els.rosterInputSig && els.rosterInputSig.options.length <= 1) {
+    els.rosterInputSig.innerHTML =
+      `<option value="">시그니처 없음</option>` +
+      CHAMPIONS.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+  }
+}
+
 function renderRosterModal() {
+  initRosterFormOptions();
   if (state.roster.length === 0) {
-    els.rosterList.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">저장된 멤버가 없습니다. 참가자 명단 오른쪽 위의 <strong>+ 멤버 풀에 저장</strong>을 눌러 친구들을 저장해보세요!</div>`;
+    els.rosterList.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">저장된 멤버가 없습니다. 위 폼에서 추가하거나 <strong>+ 멤버 풀 저장</strong>을 눌러보세요.</div>`;
     return;
   }
 
@@ -1743,18 +1986,32 @@ function renderRosterModal() {
   els.rosterList.innerHTML = state.roster
     .map((m) => {
       const inLobby = currentNames.has(m.name.trim());
-      const tierLabel = (TIER_MAP[m.tier] || TIER_MAP['UNRANKED']).label;
+      const tierObj = TIER_MAP[m.tier] || TIER_MAP['UNRANKED'];
       const roleStr = m.roles?.length ? m.roles.map((r) => LANE_MAP[r].short).join('/') : '무관';
-      const metaStr = isNoTierMode() ? roleStr : `${tierLabel} · ${m.mmr}점 · ${roleStr}`;
+      const metaStr = isNoTierMode() ? roleStr : `${tierObj.label} · ${m.mmr}점 · ${roleStr}`;
+      const sigRule = m.signatureChampId
+        ? { champId: m.signatureChampId, exempt: m.fearlessExempt !== false }
+        : getPlayerSignatureRule(m.name);
+      const sigChamp = sigRule ? CHAMPION_MAP[sigRule.champId] : null;
+      const sigHtml = sigChamp
+        ? `<div class="roster-sig-row">
+             <img src="${getChampionIconUrl(sigChamp.id)}" alt="${escapeHtml(sigChamp.name)}" loading="lazy" />
+             <span>${escapeHtml(sigChamp.name)}</span>
+             ${sigRule.exempt ? `<span class="sig-exempt-tag">피어리스 면제</span>` : ''}
+           </div>`
+        : '';
+
       return `
         <div class="roster-card ${inLobby ? 'in-lobby' : ''}">
           <div class="roster-info">
             <div class="roster-name">${escapeHtml(m.name)}</div>
             <div class="roster-meta">${metaStr}</div>
+            ${sigHtml}
           </div>
-          <div style="display:flex;gap:4px;">
+          <div class="roster-card-actions">
+            <button type="button" class="btn btn-xs btn-ghost" data-roster-action="edit" data-id="${m.id}" title="위 폼에 불러와 수정">수정</button>
             <button type="button" class="btn btn-xs ${inLobby ? 'btn-secondary' : 'btn-primary'}" data-roster-action="toggle" data-id="${m.id}">
-              ${inLobby ? '명단에서 빼기' : '+ 넣기'}
+              ${inLobby ? '빼기' : '+ 넣기'}
             </button>
             <button type="button" class="btn-icon danger" data-roster-action="delete" data-id="${m.id}" title="멤버 풀에서 삭제">✕</button>
           </div>
@@ -1768,11 +2025,16 @@ function renderRosterModal() {
 // Hard Fearless System
 // =========================================================
 function getFearlessExemptSet() {
-  return new Set(
-    Array.isArray(state.fearless.exemptChamps)
-      ? state.fearless.exemptChamps
-      : DEFAULT_FEARLESS_EXEMPT_CHAMPS
-  );
+  const base = Array.isArray(state.fearless.exemptChamps)
+    ? state.fearless.exemptChamps
+    : DEFAULT_FEARLESS_EXEMPT_CHAMPS;
+  const set = new Set(base);
+  for (const m of state.roster) {
+    if (m.signatureChampId && CHAMPION_MAP[m.signatureChampId] && m.fearlessExempt !== false) {
+      set.add(m.signatureChampId);
+    }
+  }
+  return set;
 }
 
 function getPriorExcludedMap(gameIdx = state.fearless.currentGameIdx) {
@@ -1837,22 +2099,26 @@ function syncArenaNamesToCurrentFearlessGame({ switchTab = false, silent = false
   game.blueNames = state.currentMatch.blue.map((p) => p.name);
   game.redNames = state.currentMatch.red.map((p) => p.name);
 
-  // 오승민 룰: 면제 챔피언(노틸러스)이 활성 상태이고 오승민 슬롯이 비어 있으면 자동 배치
-  let autoNautilus = false;
-  if (getFearlessExemptSet().has('Nautilus')) {
-    game.blueNames.forEach((n, idx) => {
-      if (n && n.trim() === '오승민' && !game.blue[idx]) {
-        game.blue[idx] = 'Nautilus';
-        autoNautilus = true;
-      }
+  // 시그니처/원챔 룰: 멤버 풀 시그니처 또는 오승민 룰 자동 배치
+  const priorExcluded = getPriorExcludedMap(state.fearless.currentGameIdx);
+  const autoPlacedNames = [];
+
+  const applySignatureForSide = (namesArr, champsArr) => {
+    namesArr.forEach((n, idx) => {
+      if (!n || champsArr[idx]) return;
+      const rule = getPlayerSignatureRule(n);
+      if (!rule || !CHAMPION_MAP[rule.champId]) return;
+      if (priorExcluded.has(rule.champId)) return;
+      // Avoid duplicate pick within the same game unless already handled
+      const alreadyUsed = game.blue.includes(rule.champId) || game.red.includes(rule.champId);
+      if (alreadyUsed) return;
+      champsArr[idx] = rule.champId;
+      autoPlacedNames.push(`${n.trim()}→${CHAMPION_MAP[rule.champId].name}`);
     });
-    game.redNames.forEach((n, idx) => {
-      if (n && n.trim() === '오승민' && !game.red[idx]) {
-        game.red[idx] = 'Nautilus';
-        autoNautilus = true;
-      }
-    });
-  }
+  };
+
+  applySignatureForSide(game.blueNames, game.blue);
+  applySignatureForSide(game.redNames, game.red);
 
   if (switchTab) state.fearless.activeTab = 'fearless';
   saveState();
@@ -1860,8 +2126,8 @@ function syncArenaNamesToCurrentFearlessGame({ switchTab = false, silent = false
   renderFearless();
   if (!silent) {
     showToast(
-      autoNautilus
-        ? `${state.fearless.currentGameIdx + 1}게임 이름 연동 완료! (오승민 → 노틸러스 자동 배치)`
+      autoPlacedNames.length > 0
+        ? `${state.fearless.currentGameIdx + 1}게임 이름 연동 완료 (${autoPlacedNames.join(', ')} 자동 배치)`
         : `${state.fearless.currentGameIdx + 1}게임에 현재 대진표 이름을 연동했습니다.`,
       'success'
     );
@@ -1869,31 +2135,49 @@ function syncArenaNamesToCurrentFearlessGame({ switchTab = false, silent = false
 }
 
 function syncPlayersWithRecordTiers({ silent = false } = {}) {
-  if (state.records.length === 0) {
-    if (!silent) showToast('반영할 내전 전적이 아직 없습니다. 먼저 전적을 쌓아주세요.', 'error');
+  if (state.records.length === 0 && Object.keys(state.tierProfiles).length === 0) {
+    if (!silent) showToast('반영할 내전 전적이나 수동 보정 티어가 아직 없습니다.', 'error');
     return 0;
   }
 
   const summary = buildAnalyticsSummary();
   let updatedCount = 0;
 
+  const applyProfileOrSummary = (target) => {
+    const cleanName = target.name.trim();
+    const recPlayer = summary.playerByName.get(cleanName);
+    const prof = state.tierProfiles[cleanName];
+    if (!recPlayer && !prof) return false;
+
+    if (recPlayer) {
+      target.tier = recPlayer.inhouseTier.id;
+      target.mmr = recPlayer.powerRating;
+      target.laneTiers = { ...(recPlayer.laneTiers || {}), ...(prof?.laneTiers || {}) };
+    } else if (prof) {
+      if (prof.manualRating && Number.isFinite(Number(prof.manualRating))) {
+        target.mmr = Math.round(Number(prof.manualRating));
+        target.tier = getInhouseTierByRating(target.mmr, 1).id;
+      } else if (prof.manualTier && TIER_MAP[prof.manualTier]) {
+        target.tier = prof.manualTier;
+        target.mmr = TIER_MAP[prof.manualTier].mmr;
+      }
+      if (prof.laneTiers) {
+        target.laneTiers = { ...(target.laneTiers || {}), ...prof.laneTiers };
+      }
+    }
+    return true;
+  };
+
   state.players.forEach((p) => {
-    const recPlayer = summary.playerByName.get(p.name.trim());
-    if (!recPlayer) return;
-    p.tier = recPlayer.inhouseTier.id;
-    p.mmr = recPlayer.powerRating;
-    updatedCount++;
+    if (applyProfileOrSummary(p)) updatedCount++;
   });
 
   state.roster.forEach((m) => {
-    const recPlayer = summary.playerByName.get(m.name.trim());
-    if (!recPlayer) return;
-    m.tier = recPlayer.inhouseTier.id;
-    m.mmr = recPlayer.powerRating;
+    applyProfileOrSummary(m);
   });
 
   if (updatedCount === 0) {
-    if (!silent) showToast('현재 참가자 명단과 이름이 일치하는 전적 기록이 없습니다.', 'info');
+    if (!silent) showToast('현재 참가자 명단과 이름이 일치하는 전적/보정 기록이 없습니다.', 'info');
     return 0;
   }
 
@@ -1903,7 +2187,7 @@ function syncPlayersWithRecordTiers({ silent = false } = {}) {
   saveState();
   renderAll();
   if (!silent) {
-    showToast(`전적 기반으로 ${updatedCount}명의 내전 티어(1~4티어)와 점수를 반영했습니다!`, 'success');
+    showToast(`전적·수동 보정 기반으로 ${updatedCount}명의 티어와 라인별 점수를 반영했습니다!`, 'success');
   }
   return updatedCount;
 }
@@ -2361,6 +2645,49 @@ function bindEvents() {
     saveState();
   });
 
+  if (els.chkUseLaneTiers) {
+    els.chkUseLaneTiers.addEventListener('change', () => {
+      state.settings.useLaneTiers = els.chkUseLaneTiers.checked;
+      if (state.currentMatch) {
+        state.currentMatch.metrics = computeMatchMetrics(state.currentMatch.blue, state.currentMatch.red);
+      }
+      saveState();
+      renderArena();
+      showToast(
+        state.settings.useLaneTiers
+          ? '라인별 티어 분리(예: 탑 1티어 / 서폿 3티어)를 활성화했습니다.'
+          : '라인별 티어 분리를 끄고 기본 티어로 계산합니다.'
+      );
+    });
+  }
+
+  if (els.btnThemeToggle) {
+    els.btnThemeToggle.addEventListener('click', () => {
+      applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+      saveState({ skipCloud: true });
+    });
+  }
+
+  if (els.btnShareMatchLink) {
+    els.btnShareMatchLink.addEventListener('click', copyShareSnapshotLink);
+  }
+
+  if (els.btnDiscordMatch) {
+    els.btnDiscordMatch.addEventListener('click', async () => {
+      const payload = buildArenaDiscordPayload();
+      if (!payload) return;
+      await sendDiscordWebhook(payload);
+    });
+  }
+
+  if (els.btnDiscordFearless) {
+    els.btnDiscordFearless.addEventListener('click', async () => {
+      const payload = buildFearlessDiscordPayload();
+      if (!payload) return;
+      await sendDiscordWebhook(payload);
+    });
+  }
+
   els.chkPairSameLane.addEventListener('change', () => {
     state.settings.pairSameLane = els.chkPairSameLane.checked;
     saveState();
@@ -2636,6 +2963,63 @@ function bindEvents() {
   });
 
   // Roster Modal
+  let editingRosterId = null;
+
+  if (els.rosterAddForm) {
+    els.rosterAddForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const cleanName = (els.rosterInputName?.value || '').trim();
+      if (!cleanName) {
+        showToast('소환사명을 입력해주세요.', 'error');
+        return;
+      }
+      const tierId = els.rosterInputTier?.value || 'TIER_2';
+      const tierObj = TIER_MAP[tierId] || TIER_MAP['TIER_2'];
+      const sigId = els.rosterInputSig?.value || '';
+      const exempt = Boolean(els.rosterInputExempt?.checked);
+
+      let target =
+        (editingRosterId && state.roster.find((r) => r.id === editingRosterId)) ||
+        state.roster.find((r) => r.name.trim() === cleanName);
+
+      if (target) {
+        target.name = cleanName;
+        target.tier = tierObj.id;
+        target.mmr = tierObj.mmr;
+        target.signatureChampId = sigId;
+        target.fearlessExempt = exempt;
+        showToast(`${cleanName} 멤버 정보를 업데이트했습니다.`, 'success');
+      } else {
+        state.roster.push({
+          id: uid('r_'),
+          name: cleanName,
+          tier: tierObj.id,
+          mmr: tierObj.mmr,
+          roles: [],
+          laneTiers: {},
+          signatureChampId: sigId,
+          fearlessExempt: exempt,
+        });
+        showToast(`${cleanName} 멤버를 멤버 풀에 추가했습니다.`, 'success');
+      }
+
+      // Sync active lobby player if present
+      const lobbyPlayer = state.players.find((p) => p.name.trim() === cleanName);
+      if (lobbyPlayer) {
+        lobbyPlayer.tier = tierObj.id;
+        lobbyPlayer.mmr = tierObj.mmr;
+      }
+
+      editingRosterId = null;
+      if (els.rosterInputName) els.rosterInputName.value = '';
+      if (els.rosterInputSig) els.rosterInputSig.value = '';
+      if (els.rosterInputExempt) els.rosterInputExempt.checked = true;
+      saveState();
+      renderAll();
+      renderRosterModal();
+    });
+  }
+
   els.btnSaveToRoster.addEventListener('click', () => {
     if (state.players.length === 0) {
       showToast('저장할 참가자가 없습니다.', 'error');
@@ -2649,6 +3033,7 @@ function bindEvents() {
         existing.tier = p.tier;
         existing.mmr = p.mmr;
         existing.roles = [...p.roles];
+        if (p.laneTiers) existing.laneTiers = { ...p.laneTiers };
         updated++;
       } else {
         state.roster.push({
@@ -2657,6 +3042,9 @@ function bindEvents() {
           tier: p.tier,
           mmr: p.mmr,
           roles: [...p.roles],
+          laneTiers: p.laneTiers ? { ...p.laneTiers } : {},
+          signatureChampId: '',
+          fearlessExempt: true,
         });
         added++;
       }
@@ -2667,6 +3055,7 @@ function bindEvents() {
   });
 
   els.btnOpenRoster.addEventListener('click', () => {
+    editingRosterId = null;
     renderRosterModal();
     document.getElementById('modal-roster').classList.remove('hidden');
   });
@@ -2679,10 +3068,21 @@ function bindEvents() {
     const member = state.roster.find((r) => r.id === id);
     if (!member) return;
 
+    if (action === 'edit') {
+      editingRosterId = member.id;
+      if (els.rosterInputName) els.rosterInputName.value = member.name;
+      if (els.rosterInputTier) els.rosterInputTier.value = member.tier || 'TIER_2';
+      if (els.rosterInputSig) els.rosterInputSig.value = member.signatureChampId || '';
+      if (els.rosterInputExempt) els.rosterInputExempt.checked = member.fearlessExempt !== false;
+      els.rosterInputName?.focus();
+      return;
+    }
+
     if (action === 'delete') {
       state.roster = state.roster.filter((r) => r.id !== id);
+      if (editingRosterId === id) editingRosterId = null;
       saveState();
-      renderRosterBadge();
+      renderAll();
       renderRosterModal();
     } else if (action === 'toggle') {
       const existingIdx = state.players.findIndex((p) => p.name.trim() === member.name.trim());
@@ -2696,6 +3096,7 @@ function bindEvents() {
           tier: member.tier,
           mmr: member.mmr,
           roles: [...(member.roles || [])],
+          laneTiers: member.laneTiers ? { ...member.laneTiers } : {},
         });
       }
       saveState();
@@ -2705,12 +3106,118 @@ function bindEvents() {
   });
 
   els.btnRosterClear.addEventListener('click', () => {
+    editingRosterId = null;
     state.roster = [];
     saveState();
-    renderRosterBadge();
+    renderAll();
     renderRosterModal();
     showToast('멤버 풀을 비웠습니다.');
   });
+
+  // Cloud Sync, Share Link & Discord Webhook Modal
+  if (els.btnOpenSync) {
+    els.btnOpenSync.addEventListener('click', () => {
+      renderSyncModal();
+      document.getElementById('modal-sync').classList.remove('hidden');
+    });
+  }
+
+  if (els.syncProviderGroup) {
+    els.syncProviderGroup.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-provider]');
+      if (!btn) return;
+      state.cloud.provider = btn.dataset.provider;
+      if (state.cloud.provider === 'none') {
+        state.cloud.status = 'local';
+        if (cloudPullTimer) {
+          clearInterval(cloudPullTimer);
+          cloudPullTimer = null;
+        }
+      }
+      saveState({ skipCloud: true });
+      renderSyncModal();
+    });
+  }
+
+  if (els.btnSyncConnect) {
+    els.btnSyncConnect.addEventListener('click', async () => {
+      state.cloud.url = (els.syncInputUrl?.value || '').trim().replace(/\/+$/, '');
+      state.cloud.key = (els.syncInputKey?.value || '').trim();
+      state.cloud.roomId = (els.syncInputRoom?.value || 'main').trim() || 'main';
+      if (state.cloud.provider === 'none') {
+        showToast('먼저 Firebase RTDB 또는 Supabase를 선택해주세요.', 'error');
+        return;
+      }
+      if (!state.cloud.url) {
+        showToast('Database / Project URL을 입력해주세요.', 'error');
+        return;
+      }
+      if (state.cloud.provider === 'supabase' && !state.cloud.key) {
+        showToast('Supabase Anon Public Key를 입력해주세요.', 'error');
+        return;
+      }
+      saveState({ skipCloud: true });
+      const ok = await pullFromCloud({ silent: false, pushIfEmpty: true });
+      if (ok) startCloudAutoSync();
+      renderSyncModal();
+    });
+  }
+
+  if (els.btnSyncPull) {
+    els.btnSyncPull.addEventListener('click', async () => {
+      await pullFromCloud({ silent: false, pushIfEmpty: false });
+      renderSyncModal();
+    });
+  }
+
+  if (els.btnSyncPush) {
+    els.btnSyncPush.addEventListener('click', async () => {
+      state.cloud.url = (els.syncInputUrl?.value || state.cloud.url || '').trim().replace(/\/+$/, '');
+      state.cloud.key = (els.syncInputKey?.value || state.cloud.key || '').trim();
+      state.cloud.roomId = (els.syncInputRoom?.value || state.cloud.roomId || 'main').trim() || 'main';
+      const ok = await pushToCloud({ silent: false });
+      if (ok) renderSyncModal();
+    });
+  }
+
+  if (els.btnCopyShareSnapshot) {
+    els.btnCopyShareSnapshot.addEventListener('click', copyShareSnapshotLink);
+  }
+
+  if (els.btnCopyDbInvite) {
+    els.btnCopyDbInvite.addEventListener('click', copyDbInviteLink);
+  }
+
+  if (els.btnSaveDiscord) {
+    els.btnSaveDiscord.addEventListener('click', () => {
+      const hook = (els.inputDiscordWebhook?.value || '').trim();
+      if (hook && !/^https:\/\/(discord\.com|discordapp\.com)\/api\/webhooks\//i.test(hook)) {
+        showToast('올바른 Discord 웹훅 URL 형식이 아닙니다.', 'error');
+        return;
+      }
+      state.cloud.discordWebhook = hook;
+      saveState({ skipCloud: true });
+      renderSyncModal();
+      showToast(hook ? 'Discord 웹훅 URL을 저장했습니다.' : 'Discord 웹훅 연결을 해제했습니다.', 'success');
+    });
+  }
+
+  if (els.btnTestDiscord) {
+    els.btnTestDiscord.addEventListener('click', async () => {
+      const hook = (els.inputDiscordWebhook?.value || state.cloud.discordWebhook || '').trim();
+      if (hook) state.cloud.discordWebhook = hook;
+      await sendDiscordWebhook({
+        embeds: [
+          {
+            title: '✅ 내전 팀 밸런서 Discord 웹훅 연결 완료',
+            description: '이제 5v5 대진표, 하드 피어리스 제외 목록, 경기 MVP 결과를 바로 전송할 수 있습니다.',
+            color: 2447295,
+          },
+        ],
+      });
+      renderSyncModal();
+    });
+  }
 
   // Top-level Window Switcher (Team Balancer vs Match Records)
   if (els.mainViewTabs) {
@@ -3458,7 +3965,7 @@ function buildAnalyticsSummary() {
     }
   }
 
-  // Finalize derived player stats (winRate, streak, KDA, Elo-like internal power score)
+  // Finalize derived player stats (winRate, recent 10 form, lane tiers, manual override, rating)
   const players = [...playerMap.values()].map((p) => {
     const winRate = p.games > 0 ? (p.wins / p.games) * 100 : 0;
     const kdaNumeric = p.kdaGames > 0 ? getNumericKdaRatio(p.kills, p.deaths, p.assists) : 0;
@@ -3482,20 +3989,73 @@ function buildAnalyticsSummary() {
       }
     }
 
-    // Internal rating: base 1200 + win delta + small MVP bonus
-    const powerRating = Math.round(1200 + (p.wins - p.losses) * 28 + p.mvpCount * 8);
-    const inhouseTier = getInhouseTierByRating(powerRating, p.games);
+    // Recent 10 games form
+    const recentSlice = p.results.slice(-10);
+    const recentGames = recentSlice.length;
+    const recentWins = recentSlice.filter(Boolean).length;
+    const recentWinRate = recentGames > 0 ? (recentWins / recentGames) * 100 : 0;
+
+    // Base rating: cumulative wins/losses + recent 10 form weight + OP Score weight + MVP bonus
+    const cumulativeDelta = (p.wins - p.losses) * 20;
+    const recentFormBonus =
+      recentGames >= 2 ? ((recentWinRate - 50) / 50) * Math.min(recentGames, 10) * 9 : 0;
+    const opBonus = avgOpScore !== null ? (avgOpScore - 5.5) * 22 : 0;
+    const autoRating = Math.round(
+      Math.max(700, Math.min(1800, 1200 + cumulativeDelta + recentFormBonus + opBonus + p.mvpCount * 6))
+    );
+    const autoTier = getInhouseTierByRating(autoRating, p.games);
+
+    // Per-lane automatic ratings & 1~4 tiers
+    const laneRatings = {};
+    const laneTiers = {};
+    p.lanes.forEach((l) => {
+      if (l.games > 0) {
+        const lDiff = l.wins - (l.games - l.wins);
+        const lRating = Math.round(Math.max(750, Math.min(1750, 1200 + lDiff * 32 + (avgOpScore ? (avgOpScore - 5.5) * 14 : 0))));
+        laneRatings[l.laneId] = lRating;
+        laneTiers[l.laneId] = getInhouseTierByRating(lRating, l.games).id;
+      }
+    });
+
+    // Apply manual tier profile overrides if present
+    const prof = state.tierProfiles[p.name];
+    let powerRating = autoRating;
+    let inhouseTier = autoTier;
+    let isManualTier = false;
+    if (prof) {
+      if (prof.manualRating !== null && prof.manualRating !== undefined && prof.manualRating !== '' && Number.isFinite(Number(prof.manualRating))) {
+        powerRating = Math.round(Number(prof.manualRating));
+        inhouseTier = getInhouseTierByRating(powerRating, Math.max(1, p.games));
+        isManualTier = true;
+      } else if (prof.manualTier && TIER_MAP[prof.manualTier] && prof.manualTier !== 'UNRANKED') {
+        inhouseTier = TIER_MAP[prof.manualTier];
+        powerRating = inhouseTier.mmr;
+        isManualTier = true;
+      }
+      if (prof.laneTiers) {
+        Object.entries(prof.laneTiers).forEach(([lId, tId]) => {
+          if (tId && TIER_MAP[tId] && tId !== 'UNRANKED') {
+            laneTiers[lId] = tId;
+            laneRatings[lId] = TIER_MAP[tId].mmr;
+          }
+        });
+      }
+    }
+
     let formGrade = 'B';
     if (p.games >= 2) {
-      if (winRate >= 65) formGrade = 'S';
-      else if (winRate >= 52) formGrade = 'A';
-      else if (winRate >= 40) formGrade = 'B';
+      if (recentWinRate >= 65) formGrade = 'S';
+      else if (recentWinRate >= 52) formGrade = 'A';
+      else if (recentWinRate >= 40) formGrade = 'B';
       else formGrade = 'C';
     }
 
     return {
       ...p,
       winRate,
+      recentGames,
+      recentWins,
+      recentWinRate,
       kdaNumeric,
       kdaText,
       avgDmg,
@@ -3508,8 +4068,13 @@ function buildAnalyticsSummary() {
       avgKp,
       avgDmgShare,
       streak,
+      autoRating,
+      autoTier,
       powerRating,
       inhouseTier,
+      laneRatings,
+      laneTiers,
+      isManualTier,
       formGrade,
     };
   });
@@ -4171,12 +4736,17 @@ function renderRecordsOverview(summary) {
               : p.streak <= -2
                 ? `<span class="streak-badge lose">${Math.abs(p.streak)}연패</span>`
                 : '-';
+          const recentClass = p.recentGames >= 2 ? (p.recentWinRate >= 60 ? 'hot' : p.recentWinRate <= 40 ? 'cold' : '') : '';
+          const recentHtml =
+            p.recentGames > 0
+              ? `<span class="recent-form-chip ${recentClass}" title="최근 ${p.recentGames}경기 ${p.recentWins}승">${p.recentWins}/${p.recentGames} (${Math.round(p.recentWinRate)}%)</span>`
+              : '-';
           const isSelected = ui.selectedPlayer === p.name;
 
           return `
             <tr class="${isSelected ? 'selected-row' : ''}">
               <td>
-                <button type="button" class="player-name-btn" data-select-player="${escapeHtml(p.name)}" title="클릭해서 개인 상세 분석 보기">
+                <button type="button" class="player-name-btn" data-select-player="${escapeHtml(p.name)}" title="클릭해서 개인 상세 분석 · 티어 수동 보정">
                   ${escapeHtml(p.name)}
                 </button>
               </td>
@@ -4188,6 +4758,7 @@ function renderRecordsOverview(summary) {
                   <strong>${p.winRate.toFixed(1)}%</strong>
                 </div>
               </td>
+              <td class="num">${recentHtml}</td>
               <td class="num">${p.kdaText}</td>
               <td class="num">${p.avgOpScore !== null ? `<span class="op-score-num ${p.avgOpScore >= 8 ? 'high' : p.avgOpScore >= 6 ? 'mid' : 'low'}">${p.avgOpScore.toFixed(1)}</span>` : '-'}</td>
               <td class="num">${p.avgDmg !== null ? p.avgDmg.toLocaleString() : '-'}</td>
@@ -4195,25 +4766,28 @@ function renderRecordsOverview(summary) {
               <td>${favLaneStr}</td>
               <td>${streakHtml}</td>
               <td class="num">
-                <span class="tier-tag ${p.inhouseTier.badgeClass}" title="내전 레이팅 ${p.powerRating} (${p.games}판 기준)">${p.inhouseTier.short}</span>
-                <span class="tier-mini-chip">${p.powerRating}</span>
+                <span class="tier-tag ${p.inhouseTier.badgeClass}" title="자동 ${p.autoRating} / 최종 ${p.powerRating}">${p.inhouseTier.short}</span>
+                ${p.isManualTier ? `<span class="manual-tier-badge" title="방장 수동 보정 적용됨">보정</span>` : `<span class="tier-mini-chip">${p.powerRating}</span>`}
               </td>
             </tr>
           `;
         })
         .join('')
-    : `<tr><td colspan="11" style="text-align:center;color:var(--text-muted);padding:18px;">조건에 맞는 선수가 없습니다.</td></tr>`;
+    : `<tr><td colspan="12" style="text-align:center;color:var(--text-muted);padding:18px;">조건에 맞는 선수가 없습니다.</td></tr>`;
 
   // Player Detail Drill-down
   let detailHtml = '';
   const selected = ui.selectedPlayer ? summary.playerByName.get(ui.selectedPlayer) : null;
   if (selected) {
+    const prof = state.tierProfiles[selected.name] || {};
     const laneLines = selected.lanes
       .filter((l) => l.games > 0)
       .sort((a, b) => b.games - a.games)
       .map((l) => {
         const wr = Math.round((l.wins / l.games) * 100);
-        return `<div class="detail-row"><span>${LANE_MAP[l.laneId].icon} ${LANE_MAP[l.laneId].label}</span><strong>${l.games}판 ${l.wins}승 (${wr}%)</strong></div>`;
+        const ltId = selected.laneTiers?.[l.laneId];
+        const ltObj = ltId ? TIER_MAP[ltId] : null;
+        return `<div class="detail-row"><span>${LANE_MAP[l.laneId].icon} ${LANE_MAP[l.laneId].label} ${ltObj ? `<span class="tier-tag ${ltObj.badgeClass}">${ltObj.short}</span>` : ''}</span><strong>${l.games}판 ${l.wins}승 (${wr}%)</strong></div>`;
       })
       .join('') || '<div class="kpi-sub">기록 없음</div>';
 
@@ -4254,32 +4828,51 @@ function renderRecordsOverview(summary) {
       .map((x) => `<div class="detail-row"><span>⚔️ vs ${escapeHtml(x.opp)}</span><strong>${x.myWins}승 ${x.games - x.myWins}패 (${Math.round(x.wr)}%)</strong></div>`)
       .join('') || '<div class="kpi-sub">2판 이상 맞대결 상대 없음</div>';
 
+    const tierOpts = (curVal, autoLabel = '자동 계산') =>
+      `<option value="">${autoLabel}</option>` +
+      TIERS.filter((t) => t.id !== 'UNRANKED')
+        .map((t) => `<option value="${t.id}" ${curVal === t.id ? 'selected' : ''}>${t.label}</option>`)
+        .join('');
+
+    const laneOverrideFields = LANES.map((l) => {
+      const curLaneTier = prof.laneTiers?.[l.id] || '';
+      const autoLaneTier = selected.laneTiers?.[l.id];
+      const autoShort = autoLaneTier && TIER_MAP[autoLaneTier] ? `자동(${TIER_MAP[autoLaneTier].short})` : '자동';
+      return `
+        <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--text-secondary);">
+          <span>${l.icon} ${l.short}</span>
+          <select data-prof-lane="${l.id}" style="height:28px;font-size:11.5px;border-radius:6px;border:1px solid var(--border);background:var(--bg-elevated);color:var(--text-primary);padding:0 6px;">
+            ${tierOpts(curLaneTier, autoShort)}
+          </select>
+        </label>
+      `;
+    }).join('');
+
     detailHtml = `
       <div class="records-section-card">
         <div class="records-section-head">
           <h4>
-            🔍 ${escapeHtml(selected.name)} 상세 게임 분석
+            🔍 ${escapeHtml(selected.name)} 상세 분석
             <span class="tier-tag ${selected.inhouseTier.badgeClass}" style="margin-left:4px;">${selected.inhouseTier.label}</span>
-            <span style="font-size:12px;color:var(--text-secondary);font-weight:600;">(${selected.games}판 ${selected.wins}승 ${selected.losses}패 · 내전 레이팅 ${selected.powerRating})</span>
+            ${selected.isManualTier ? `<span class="manual-tier-badge">수동 보정</span>` : ''}
+            <span style="font-size:12px;color:var(--text-secondary);font-weight:500;">(${selected.games}판 ${selected.wins}승 ${selected.losses}패 · 레이팅 ${selected.powerRating} / 자동 ${selected.autoRating})</span>
           </h4>
           <button type="button" class="btn btn-ghost btn-xs" id="btn-close-player-detail">닫기 ✕</button>
         </div>
         <div class="player-detail-grid">
           <div class="detail-subcard">
-            <h5>📌 기본 지표 &amp; 진영별</h5>
+            <h5>📌 기본 지표 &amp; 최근 폼</h5>
             <div class="detail-list">
+              <div class="detail-row"><span>최근 ${selected.recentGames}경기 폼</span><strong>${selected.recentWins}승 ${selected.recentGames - selected.recentWins}패 (${Math.round(selected.recentWinRate)}%)</strong></div>
               <div class="detail-row"><span>평균 KDA</span><strong>${selected.kdaText}</strong></div>
               <div class="detail-row"><span>평균 OP 점수</span><strong>${selected.avgOpScore !== null ? `${selected.avgOpScore.toFixed(1)} / 10` : '-'}</strong></div>
               <div class="detail-row"><span>평균 킬관여(KP)</span><strong>${selected.avgKp !== null ? `${selected.avgKp}%` : '-'}</strong></div>
-              <div class="detail-row"><span>평균 팀 내 딜비중</span><strong>${selected.avgDmgShare !== null ? `${selected.avgDmgShare}%` : '-'}</strong></div>
               <div class="detail-row"><span>평균 골드 / CS</span><strong>${selected.avgGold !== null ? `${selected.avgGold.toLocaleString()}G` : '-'} / ${selected.avgCs !== null ? `${selected.avgCs}` : '-'}</strong></div>
-              <div class="detail-row"><span>평균 시야 / 제어와드</span><strong>${selected.avgVision !== null ? `${selected.avgVision}점` : '-'} / ${selected.avgControlWards !== null ? `${selected.avgControlWards}개` : '-'}</strong></div>
-              <div class="detail-row"><span>🔵 블루팀</span><strong>${selected.blueGames}판 ${selected.blueWins}승 (${selected.blueGames ? Math.round((selected.blueWins / selected.blueGames) * 100) : 0}%)</strong></div>
-              <div class="detail-row"><span>🔴 레드팀</span><strong>${selected.redGames}판 ${selected.redWins}승 (${selected.redGames ? Math.round((selected.redWins / selected.redGames) * 100) : 0}%)</strong></div>
+              <div class="detail-row"><span>🔵 블루팀 / 🔴 레드팀</span><strong>${selected.blueGames ? Math.round((selected.blueWins / selected.blueGames) * 100) : 0}% / ${selected.redGames ? Math.round((selected.redWins / selected.redGames) * 100) : 0}%</strong></div>
             </div>
           </div>
           <div class="detail-subcard">
-            <h5>🧭 포지션별 성적</h5>
+            <h5>🧭 포지션별 성적 · 티어</h5>
             <div class="detail-list">${laneLines}</div>
           </div>
           <div class="detail-subcard">
@@ -4295,6 +4888,30 @@ function renderRecordsOverview(summary) {
             </div>
           </div>
         </div>
+
+        <form id="player-profile-form" data-prof-name="${escapeHtml(selected.name)}" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:12.5px;">⚖️ 내전 티어 수동 보정 &amp; 라인별 티어 분리</strong>
+            <span style="font-size:11.5px;color:var(--text-muted);">수동 설정 시 자동 계산(최근 10경기 폼+OP점수) 대신 우선 반영됩니다.</span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;align-items:end;">
+            <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--text-secondary);">
+              <span>기본 수동 티어</span>
+              <select id="prof-manual-tier" style="height:30px;font-size:12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-elevated);color:var(--text-primary);padding:0 8px;">
+                ${tierOpts(prof.manualTier || '', `자동 (${selected.autoTier.short})`)}
+              </select>
+            </label>
+            <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--text-secondary);">
+              <span>세부 레이팅 (선택)</span>
+              <input type="number" id="prof-manual-rating" min="700" max="1800" step="10" placeholder="자동 ${selected.autoRating}" value="${prof.manualRating || ''}" style="height:30px;font-size:12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-elevated);color:var(--text-primary);padding:0 8px;" />
+            </label>
+            ${laneOverrideFields}
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:6px;">
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-reset-player-profile">자동 계산으로 초기화</button>
+            <button type="submit" class="btn btn-primary btn-xs">보정 저장 &amp; 팀에 반영</button>
+          </div>
+        </form>
       </div>
     `;
   }
@@ -4304,11 +4921,11 @@ function renderRecordsOverview(summary) {
     <div class="records-section-card">
       <div class="records-section-head">
         <div>
-          <h4>🏅 선수별 내전 종합 랭킹 <span style="font-size:11.5px;color:var(--text-secondary);font-weight:500;">(이름 클릭 시 상세 분석)</span></h4>
-          <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">내전 티어 기준: 1티어(1320+) · 2티어(1220+) · 3티어(1120+) · 4티어(~1119)</div>
+          <h4>🏅 선수별 내전 종합 랭킹 <span style="font-size:11.5px;color:var(--text-secondary);font-weight:500;">(이름 클릭 시 상세 · 티어 보정)</span></h4>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">내전 티어: 누적 승패 + 최근 10경기 폼 + 평균 OP점수 기반 (1티어 1320+ · 2티어 1220+ · 3티어 1120+ · 4티어 ~1119)</div>
         </div>
         <div class="records-filter-row">
-          <button type="button" class="btn btn-xs btn-secondary" id="btn-records-sync-tiers" title="현재 전적 기반 1~4티어를 팀 짜기 명단에 반영합니다">📊 팀 짜기에 티어 반영</button>
+          <button type="button" class="btn btn-xs btn-secondary" id="btn-records-sync-tiers" title="전적·수동 보정 티어를 팀 짜기 명단에 반영">📊 팀 짜기에 티어 반영</button>
           <input type="text" id="rec-player-search" placeholder="선수 검색..." value="${escapeHtml(ui.searchPlayer)}" />
           <select id="rec-min-games" title="최소 판수 필터">
             <option value="1" ${ui.minGamesFilter === 1 ? 'selected' : ''}>전체 (1판+)</option>
@@ -4326,13 +4943,14 @@ function renderRecordsOverview(summary) {
               <th class="num" data-sort="games">판수${sortArrow('games')}</th>
               <th class="num">전적</th>
               <th class="num" data-sort="winRate">승률${sortArrow('winRate')}</th>
+              <th class="num">최근10폼</th>
               <th class="num" data-sort="kda">KDA${sortArrow('kda')}</th>
               <th class="num" data-sort="avgOpScore">평균 OP${sortArrow('avgOpScore')}</th>
               <th class="num" data-sort="avgDmg">평균 딜량${sortArrow('avgDmg')}</th>
               <th class="num" data-sort="mvpCount">MVP${sortArrow('mvpCount')}</th>
               <th>주 라인</th>
               <th>연승/연패</th>
-              <th class="num" data-sort="powerRating" title="전적 기반 내전 티어 (1~4티어) 및 자체 레이팅 (1200 기준)">내전 티어${sortArrow('powerRating')}</th>
+              <th class="num" data-sort="powerRating" title="누적 승패 + 최근 10경기 폼 + OP점수 + 수동 보정">내전 티어${sortArrow('powerRating')}</th>
             </tr>
           </thead>
           <tbody>${tableRows}</tbody>
@@ -4851,6 +5469,7 @@ function renderRecordsHistory() {
               <button type="button" class="btn btn-secondary btn-xs" data-rec-action="toggle-detail" data-rec-id="${rec.id}">
                 ${isExpanded ? '▲ 상세 접기' : hasDetailedStats ? '📊 상세 분석 (OP.GG)' : '📊 상세 보기'}
               </button>
+              <button type="button" class="btn btn-secondary btn-xs" data-rec-action="discord" data-rec-id="${rec.id}" title="이 경기 결과/MVP를 Discord로 전송">💬 디코 전송</button>
               <button type="button" class="btn btn-secondary btn-xs" data-rec-action="edit" data-rec-id="${rec.id}">✏️ 수정</button>
               <button type="button" class="btn btn-danger-ghost btn-xs" data-rec-action="delete" data-rec-id="${rec.id}">삭제</button>
             </div>
@@ -5261,7 +5880,51 @@ function bindRecordsEvents() {
         state.settings.balanceMode = 'LANE_MATCH';
       }
       syncPlayersWithRecordTiers();
+      return;
     }
+
+    if (e.target.closest('#btn-reset-player-profile')) {
+      const form = document.getElementById('player-profile-form');
+      const name = form?.dataset.profName;
+      if (name && state.tierProfiles[name]) {
+        delete state.tierProfiles[name];
+        saveState();
+        syncPlayersWithRecordTiers({ silent: true });
+        renderRecordsOverview(buildAnalyticsSummary());
+        showToast(`${name}의 수동 보정을 초기화하고 자동 계산으로 되돌렸습니다.`);
+      }
+    }
+  });
+
+  els.recordsViewOverview.addEventListener('submit', (e) => {
+    const form = e.target.closest('#player-profile-form');
+    if (!form) return;
+    e.preventDefault();
+    const name = form.dataset.profName;
+    if (!name) return;
+
+    const manualTier = document.getElementById('prof-manual-tier')?.value || '';
+    const manualRatingRaw = document.getElementById('prof-manual-rating')?.value || '';
+    const manualRating = manualRatingRaw !== '' && Number.isFinite(Number(manualRatingRaw)) ? Number(manualRatingRaw) : null;
+    const laneTiers = {};
+    form.querySelectorAll('[data-prof-lane]').forEach((sel) => {
+      if (sel.value) laneTiers[sel.dataset.profLane] = sel.value;
+    });
+
+    if (!manualTier && manualRating === null && Object.keys(laneTiers).length === 0) {
+      delete state.tierProfiles[name];
+    } else {
+      state.tierProfiles[name] = {
+        manualTier,
+        manualRating,
+        laneTiers,
+      };
+    }
+
+    saveState();
+    syncPlayersWithRecordTiers({ silent: true });
+    renderRecordsOverview(buildAnalyticsSummary());
+    showToast(`${name}의 티어 수동 보정 및 라인별 티어를 저장했습니다!`, 'success');
   });
 
   els.recordsViewOverview.addEventListener('input', (e) => {
@@ -5319,6 +5982,12 @@ function bindRecordsEvents() {
     if (action === 'toggle-detail') {
       state.recordsUI.expandedMatchIds[id] = !state.recordsUI.expandedMatchIds[id];
       renderRecordsHistory();
+      return;
+    }
+
+    if (action === 'discord') {
+      const payload = buildMatchRecordDiscordPayload(rec);
+      sendDiscordWebhook(payload);
       return;
     }
 
@@ -5423,10 +6092,530 @@ function bindRecordsEvents() {
 }
 
 // =========================================================
+// Cloud DB Sync (Firebase RTDB / Supabase), Share Links & Discord Webhook
+// =========================================================
+
+function renderSyncStatusUI() {
+  if (!els.syncStatusDot || !els.syncStatusLabel) return;
+  const c = state.cloud;
+  els.syncStatusDot.className = 'sync-dot';
+  if (c.provider === 'none' || !c.url) {
+    els.syncStatusLabel.textContent = '로컬 모드';
+    return;
+  }
+  const provName = c.provider === 'firebase' ? 'Firebase' : 'Supabase';
+  if (c.status === 'syncing') {
+    els.syncStatusDot.classList.add('syncing');
+    els.syncStatusLabel.textContent = `${provName} 동기화중...`;
+  } else if (c.status === 'error') {
+    els.syncStatusDot.classList.add('error');
+    els.syncStatusLabel.textContent = `${provName} 오류`;
+  } else if (c.status === 'connected') {
+    els.syncStatusDot.classList.add('connected');
+    els.syncStatusLabel.textContent = `${provName} 연결됨`;
+  } else {
+    els.syncStatusLabel.textContent = `${provName} 대기`;
+  }
+}
+
+function renderSyncModal() {
+  const c = state.cloud;
+  if (els.syncProviderGroup) {
+    els.syncProviderGroup.querySelectorAll('[data-provider]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.provider === c.provider);
+    });
+  }
+  const isNone = c.provider === 'none';
+  if (els.syncFieldsWrap) els.syncFieldsWrap.classList.toggle('hidden', isNone);
+  if (els.syncKeyWrap) els.syncKeyWrap.classList.toggle('hidden', c.provider !== 'supabase');
+  if (els.syncUrlLabel) {
+    els.syncUrlLabel.textContent = c.provider === 'firebase' ? 'Firebase RTDB URL' : 'Supabase Project URL';
+  }
+  if (els.syncInputUrl) {
+    els.syncInputUrl.placeholder =
+      c.provider === 'firebase' ? 'https://my-app-default-rtdb.firebaseio.com' : 'https://xxxx.supabase.co';
+    els.syncInputUrl.value = c.url || '';
+  }
+  if (els.syncInputKey) els.syncInputKey.value = c.key || '';
+  if (els.syncInputRoom) els.syncInputRoom.value = c.roomId || 'main';
+
+  if (els.syncSetupGuide) {
+    if (c.provider === 'firebase') {
+      els.syncSetupGuide.innerHTML =
+        '<strong>Firebase RTDB 무료 설정 (1분):</strong> Firebase 콘솔 → Realtime Database 만들기(테스트 모드 또는 공개 규칙) → <code>https://...firebaseio.com</code> 주소 붙여넣기 후 연결.';
+    } else if (c.provider === 'supabase') {
+      els.syncSetupGuide.innerHTML =
+        '<strong>Supabase 무료 설정:</strong> SQL Editor에서 <code>create table if not exists lol_rooms (id text primary key, payload jsonb, updated_at bigint);</code> 실행 및 RLS 허용 정책 추가 후 Project URL과 Anon Key 입력.';
+    } else {
+      els.syncSetupGuide.innerHTML =
+        'Firebase 또는 Supabase를 선택하면 모든 친구가 같은 전적·티어 랭킹·하드 피어리스를 실시간으로 공유합니다.';
+    }
+  }
+
+  if (els.syncModalStatePill) {
+    if (isNone) els.syncModalStatePill.textContent = '로컬 저장 모드';
+    else if (c.status === 'connected') {
+      const t = c.lastSyncAt ? new Date(c.lastSyncAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+      els.syncModalStatePill.textContent = `연결됨${t ? ` (${t})` : ''}`;
+    } else if (c.status === 'error') {
+      els.syncModalStatePill.textContent = '연결 오류';
+    } else {
+      els.syncModalStatePill.textContent = '설정 대기';
+    }
+  }
+
+  if (els.inputDiscordWebhook) els.inputDiscordWebhook.value = c.discordWebhook || '';
+  if (els.discordStatusPill) {
+    els.discordStatusPill.textContent = c.discordWebhook ? '웹훅 연결됨' : '미설정';
+  }
+  renderSyncStatusUI();
+}
+
+function buildCloudPayload() {
+  return {
+    version: 2,
+    updatedAt: state.cloud.updatedAt || Date.now(),
+    players: state.players,
+    pairs: state.pairs,
+    roster: state.roster,
+    tierProfiles: state.tierProfiles,
+    settings: state.settings,
+    fearless: state.fearless,
+    records: state.records,
+    currentMatch: state.currentMatch,
+  };
+}
+
+function applyCloudPayload(data) {
+  if (!data || typeof data !== 'object') return false;
+  if (Array.isArray(data.players)) state.players = data.players.map(migratePlayerTierObj);
+  if (Array.isArray(data.pairs)) state.pairs = data.pairs;
+  if (Array.isArray(data.roster)) state.roster = data.roster.map(migratePlayerTierObj);
+  if (data.tierProfiles && typeof data.tierProfiles === 'object') state.tierProfiles = data.tierProfiles;
+  if (data.settings && typeof data.settings === 'object') state.settings = { ...state.settings, ...data.settings };
+  if (data.fearless && typeof data.fearless === 'object') state.fearless = normalizeFearlessState(data.fearless);
+  if (Array.isArray(data.records)) state.records = data.records.map(normalizeRecordEntry).filter(Boolean);
+  if (data.currentMatch && Array.isArray(data.currentMatch.blue) && Array.isArray(data.currentMatch.red)) {
+    state.currentMatch = data.currentMatch;
+    state.currentMatch.metrics = computeMatchMetrics(state.currentMatch.blue, state.currentMatch.red);
+  }
+  if (Number.isFinite(Number(data.updatedAt))) {
+    state.cloud.updatedAt = Number(data.updatedAt);
+  }
+  saveState({ skipCloud: true });
+  renderAll();
+  return true;
+}
+
+function isCloudConfigured() {
+  const c = state.cloud;
+  if (!c || c.provider === 'none' || !c.url) return false;
+  if (c.provider === 'supabase' && !c.key) return false;
+  return true;
+}
+
+function sanitizeRoomKey(roomId) {
+  return String(roomId || 'main').trim().replace(/[^a-zA-Z0-9_-]/g, '_') || 'main';
+}
+
+async function pushToCloud({ silent = true } = {}) {
+  if (!isCloudConfigured()) return false;
+  const c = state.cloud;
+  const room = sanitizeRoomKey(c.roomId);
+  c.status = 'syncing';
+  renderSyncStatusUI();
+
+  try {
+    c.updatedAt = Date.now();
+    const payload = buildCloudPayload();
+    if (c.provider === 'firebase') {
+      const endpoint = `${c.url.replace(/\/+$/, '')}/lol_rooms/${encodeURIComponent(room)}.json`;
+      const res = await fetch(endpoint, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    } else if (c.provider === 'supabase') {
+      const endpoint = `${c.url.replace(/\/+$/, '')}/rest/v1/lol_rooms?on_conflict=id`;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: c.key,
+          Authorization: `Bearer ${c.key}`,
+          Prefer: 'resolution=merge-duplicates,return=minimal',
+        },
+        body: JSON.stringify({ id: room, payload, updated_at: c.updatedAt }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    }
+    c.status = 'connected';
+    c.lastSyncAt = Date.now();
+    saveState({ skipCloud: true });
+    renderSyncStatusUI();
+    if (!silent) showToast('공유 DB에 현재 상태를 업로드했습니다!', 'success');
+    return true;
+  } catch (err) {
+    c.status = 'error';
+    renderSyncStatusUI();
+    if (!silent) showToast(`DB 업로드 실패: ${err.message || '설정/권한을 확인하세요.'}`, 'error');
+    return false;
+  }
+}
+
+async function pullFromCloud({ silent = true, pushIfEmpty = false } = {}) {
+  if (!isCloudConfigured()) return false;
+  const c = state.cloud;
+  const room = sanitizeRoomKey(c.roomId);
+  c.status = 'syncing';
+  renderSyncStatusUI();
+
+  try {
+    let remote = null;
+    if (c.provider === 'firebase') {
+      const endpoint = `${c.url.replace(/\/+$/, '')}/lol_rooms/${encodeURIComponent(room)}.json`;
+      const res = await fetch(endpoint);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      remote = await res.json();
+    } else if (c.provider === 'supabase') {
+      const endpoint = `${c.url.replace(/\/+$/, '')}/rest/v1/lol_rooms?id=eq.${encodeURIComponent(room)}&select=payload,updated_at`;
+      const res = await fetch(endpoint, {
+        headers: {
+          apikey: c.key,
+          Authorization: `Bearer ${c.key}`,
+        },
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const rows = await res.json();
+      remote = Array.isArray(rows) && rows[0] ? rows[0].payload : null;
+    }
+
+    if (!remote) {
+      if (pushIfEmpty) {
+        await pushToCloud({ silent: true });
+      } else {
+        c.status = 'connected';
+        c.lastSyncAt = Date.now();
+        renderSyncStatusUI();
+      }
+      if (!silent) showToast('공유 DB에 연결되었습니다 (초기 방 생성 완료).', 'success');
+      return true;
+    }
+
+    const remoteTs = Number(remote.updatedAt) || 0;
+    const localTs = Number(c.updatedAt) || 0;
+    if (!silent || remoteTs > localTs || (localTs === 0 && remoteTs > 0)) {
+      applyCloudPayload(remote);
+      if (!silent) showToast('공유 DB에서 최신 데이터를 불러왔습니다!', 'success');
+    }
+
+    c.status = 'connected';
+    c.lastSyncAt = Date.now();
+    saveState({ skipCloud: true });
+    renderSyncStatusUI();
+    return true;
+  } catch (err) {
+    c.status = 'error';
+    renderSyncStatusUI();
+    if (!silent) showToast(`DB 연결 실패: ${err.message || 'URL/규칙을 확인하세요.'}`, 'error');
+    return false;
+  }
+}
+
+function scheduleCloudPush() {
+  if (!isCloudConfigured()) return;
+  state.cloud.updatedAt = Date.now();
+  if (cloudPushTimer) clearTimeout(cloudPushTimer);
+  cloudPushTimer = setTimeout(() => {
+    pushToCloud({ silent: true });
+  }, 1200);
+}
+
+function startCloudAutoSync() {
+  if (cloudPullTimer) clearInterval(cloudPullTimer);
+  if (!isCloudConfigured()) return;
+  cloudPullTimer = setInterval(() => {
+    pullFromCloud({ silent: true, pushIfEmpty: false });
+  }, 20000);
+}
+
+function encodeShareBase64(obj) {
+  const json = JSON.stringify(obj);
+  const bytes = new TextEncoder().encode(json);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodeShareBase64(str) {
+  const b64 = str.replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+async function copyShareSnapshotLink() {
+  const snap = {
+    v: 1,
+    currentMatch: state.currentMatch
+      ? {
+          blue: state.currentMatch.blue.map((p) => ({
+            id: p.id,
+            name: p.name,
+            tier: p.tier,
+            mmr: p.mmr,
+            laneTiers: p.laneTiers || {},
+            roles: p.roles || [],
+            fixTeam: p.fixTeam || 'NONE',
+            fixLane: p.fixLane || 'NONE',
+          })),
+          red: state.currentMatch.red.map((p) => ({
+            id: p.id,
+            name: p.name,
+            tier: p.tier,
+            mmr: p.mmr,
+            laneTiers: p.laneTiers || {},
+            roles: p.roles || [],
+            fixTeam: p.fixTeam || 'NONE',
+            fixLane: p.fixLane || 'NONE',
+          })),
+        }
+      : null,
+    fearless: state.fearless,
+    settings: state.settings,
+  };
+  try {
+    const encoded = encodeShareBase64(snap);
+    const url = `${window.location.origin}${window.location.pathname}#share=${encoded}`;
+    await navigator.clipboard.writeText(url);
+    showToast('현재 대진표 + 피어리스 공유 링크를 복사했습니다!', 'success');
+  } catch (_) {
+    showToast('스냅샷 링크 생성 또는 복사에 실패했습니다.', 'error');
+  }
+}
+
+async function copyDbInviteLink() {
+  const c = state.cloud;
+  if (!isCloudConfigured()) {
+    showToast('먼저 Firebase 또는 Supabase DB를 연결해주세요.', 'error');
+    return;
+  }
+  const invite = {
+    provider: c.provider,
+    url: c.url,
+    key: c.key || '',
+    roomId: c.roomId || 'main',
+  };
+  try {
+    const encoded = encodeShareBase64(invite);
+    const link = `${window.location.origin}${window.location.pathname}#db=${encoded}`;
+    await navigator.clipboard.writeText(link);
+    showToast('공유 DB 방 초대 링크를 복사했습니다! 친구에게 공유하세요.', 'success');
+  } catch (_) {
+    showToast('초대 링크 복사에 실패했습니다.', 'error');
+  }
+}
+
+function checkIncomingShareParams() {
+  try {
+    const hash = window.location.hash || '';
+    if (hash.startsWith('#db=')) {
+      const cfg = decodeShareBase64(hash.slice(4));
+      if (cfg && cfg.provider && cfg.url) {
+        state.cloud.provider = cfg.provider;
+        state.cloud.url = cfg.url;
+        state.cloud.key = cfg.key || '';
+        state.cloud.roomId = cfg.roomId || 'main';
+        saveState({ skipCloud: true });
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+        pullFromCloud({ silent: false, pushIfEmpty: false }).then((ok) => {
+          if (ok) startCloudAutoSync();
+        });
+        return;
+      }
+    }
+    if (hash.startsWith('#share=')) {
+      const snap = decodeShareBase64(hash.slice(7));
+      if (snap && snap.v === 1) {
+        if (snap.settings) state.settings = { ...state.settings, ...snap.settings };
+        if (snap.fearless) state.fearless = normalizeFearlessState(snap.fearless);
+        if (snap.currentMatch && Array.isArray(snap.currentMatch.blue) && Array.isArray(snap.currentMatch.red)) {
+          const all = [...snap.currentMatch.blue, ...snap.currentMatch.red].map((p) => ({
+            ...migratePlayerTierObj(p),
+            active: true,
+          }));
+          if (all.length === 10) {
+            state.players = all;
+            state.currentMatch = {
+              blue: all.slice(0, 5),
+              red: all.slice(5, 10),
+              metrics: computeMatchMetrics(all.slice(0, 5), all.slice(5, 10)),
+            };
+          }
+        }
+        saveState({ skipCloud: true });
+        renderAll();
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+        showToast('공유된 대진표·피어리스 스냅샷을 불러왔습니다!', 'success');
+      }
+    }
+  } catch (_) {
+    // Ignore malformed hash
+  }
+}
+
+async function sendDiscordWebhook(payload) {
+  const hook = (state.cloud.discordWebhook || '').trim();
+  if (!hook) {
+    showToast('먼저 상단 "동기화 · 웹훅" 버튼에서 Discord 웹훅 URL을 설정해주세요.', 'error');
+    if (els.btnOpenSync) {
+      renderSyncModal();
+      document.getElementById('modal-sync')?.classList.remove('hidden');
+    }
+    return false;
+  }
+  try {
+    const res = await fetch(hook, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    showToast('Discord 채널로 전송했습니다!', 'success');
+    return true;
+  } catch (err) {
+    showToast(`Discord 전송 실패: ${err.message || '웹훅 URL을 확인하세요.'}`, 'error');
+    return false;
+  }
+}
+
+function buildArenaDiscordPayload() {
+  if (!state.currentMatch) {
+    showToast('먼저 5v5 팀을 추첨해주세요.', 'error');
+    return null;
+  }
+  const { blue, red, metrics } = state.currentMatch;
+  const hideTier = isNoTierMode();
+  const fmtPlayer = (p, idx) => {
+    const lane = LANES[idx];
+    const tId = state.settings.useLaneTiers
+      ? state.tierProfiles[p.name?.trim()]?.laneTiers?.[lane.id] || p.laneTiers?.[lane.id] || p.tier
+      : p.tier;
+    const tShort = TIER_MAP[tId]?.short || '';
+    const mmr = getPlayerEffectiveMmr(p, lane.id);
+    return hideTier ? `\`${lane.short}\` **${p.name}**` : `\`${lane.short}\` **${p.name}** (${tShort} · ${mmr})`;
+  };
+
+  const blueLines = blue.map(fmtPlayer).join('\n');
+  const redLines = red.map(fmtPlayer).join('\n');
+  const desc = hideTier
+    ? `모드: ${state.settings.balanceMode === 'RANDOM' ? '완전 랜덤' : `직접 맞밸 (${metrics.pairsSplit}/${metrics.totalPairs})`}`
+    : `밸런스 등급 **${metrics.grade}** · 총합 차이 **${metrics.teamDiff}** (블루 ${metrics.blueTotal} vs 레드 ${metrics.redTotal})`;
+
+  return {
+    embeds: [
+      {
+        title: '⚔️ 롤 5v5 내전 대진표',
+        description: desc,
+        color: 2447295,
+        fields: [
+          { name: '🔵 BLUE TEAM', value: blueLines, inline: true },
+          { name: '🔴 RED TEAM', value: redLines, inline: true },
+        ],
+        timestamp: new Date().toISOString(),
+      },
+    ],
+  };
+}
+
+function buildFearlessDiscordPayload() {
+  const gameIdx = state.fearless.currentGameIdx;
+  const priorExcluded = getPriorExcludedMap(gameIdx);
+  const exemptNames = [...getFearlessExemptSet()]
+    .map((cid) => CHAMPION_MAP[cid]?.name)
+    .filter(Boolean);
+
+  let excludedText = '없음';
+  if (priorExcluded.size > 0) {
+    const grouped = new Map();
+    for (const [cid, info] of priorExcluded.entries()) {
+      const c = CHAMPION_MAP[cid];
+      if (!c) continue;
+      if (!grouped.has(info.gameNum)) grouped.set(info.gameNum, []);
+      grouped.get(info.gameNum).push(c.name);
+    }
+    excludedText = [...grouped.entries()].map(([g, list]) => `**${g}G**: ${list.join(', ')}`).join('\n');
+  }
+
+  const cur = state.fearless.games[gameIdx];
+  const bluePicks = cur.blue.map((cid, i) => `\`${LANES[i].short}\` ${cid ? CHAMPION_MAP[cid]?.name : '-'}`).join(' / ');
+  const redPicks = cur.red.map((cid, i) => `\`${LANES[i].short}\` ${cid ? CHAMPION_MAP[cid]?.name : '-'}`).join(' / ');
+
+  return {
+    embeds: [
+      {
+        title: `🔥 하드 피어리스 현황 (${gameIdx + 1}/${state.fearless.totalGames}게임)`,
+        description: exemptNames.length ? `⭐ **피어리스 면제**: ${exemptNames.join(', ')}` : '면제 챔피언 없음',
+        color: 15548997,
+        fields: [
+          { name: `🚫 제외 챔피언 (${priorExcluded.size}개)`, value: excludedText },
+          { name: '🔵 BLUE', value: bluePicks, inline: false },
+          { name: '🔴 RED', value: redPicks, inline: false },
+        ],
+        timestamp: new Date().toISOString(),
+      },
+    ],
+  };
+}
+
+function buildMatchRecordDiscordPayload(rec) {
+  const analysis = analyzeSingleMatch(rec);
+  const winLabel = rec.winner === 'BLUE' ? '🔵 BLUE 승리' : '🔴 RED 승리';
+  const fmtSide = (sideKey) =>
+    rec[sideKey]
+      .map((p, idx) => {
+        const lane = LANES[idx].short;
+        const cName = p.champId && CHAMPION_MAP[p.champId] ? CHAMPION_MAP[p.champId].name : '-';
+        const kda = p.kills !== null ? ` (${p.kills}/${p.deaths ?? 0}/${p.assists ?? 0})` : '';
+        return `\`${lane}\` **${p.name || '미입력'}** · ${cName}${kda}`;
+      })
+      .join('\n');
+
+  const highlights = [];
+  if (analysis.mvp) highlights.push(`🏅 **MVP**: ${analysis.mvp.name} (OP ${analysis.mvp.opScore?.toFixed(1) || '-'})`);
+  if (analysis.ace) highlights.push(`🛡️ **패배팀 ACE**: ${analysis.ace.name} (OP ${analysis.ace.opScore?.toFixed(1) || '-'})`);
+  if (analysis.topDmg?.damage) highlights.push(`💥 **최다 딜량**: ${analysis.topDmg.name} (${analysis.topDmg.damage.toLocaleString()})`);
+
+  return {
+    embeds: [
+      {
+        title: `📊 ${rec.label || '내전 경기'} — ${winLabel}`,
+        description: `${rec.date}${rec.durationMin ? ` · ${rec.durationMin}분` : ''}${highlights.length ? `\n${highlights.join(' | ')}` : ''}`,
+        color: rec.winner === 'BLUE' ? 2447295 : 14563390,
+        fields: [
+          { name: '🔵 BLUE', value: fmtSide('blue'), inline: true },
+          { name: '🔴 RED', value: fmtSide('red'), inline: true },
+        ],
+        timestamp: new Date().toISOString(),
+      },
+    ],
+  };
+}
+
+// =========================================================
 // Bootstrap
 // =========================================================
 loadState();
 initTierSelect();
 initInputRoleChips();
+initRosterFormOptions();
 bindEvents();
 renderAll();
+checkIncomingShareParams();
+if (isCloudConfigured()) {
+  pullFromCloud({ silent: true, pushIfEmpty: false }).then((ok) => {
+    if (ok) startCloudAutoSync();
+  });
+}

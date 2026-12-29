@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LoL 5v5 내전 팀 밸런서</title>
+  <title>LoL 5v5 내전 매니저</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -17,33 +17,44 @@
         <div class="brand-badge">5v5</div>
         <div>
           <h1>LoL 내전 매니저</h1>
-          <p class="brand-sub">맞밸 · Fix · 하드 피어리스 · 전적 분석</p>
+          <p class="brand-sub">팀 밸런서 · 하드 피어리스 · 전적 분석</p>
         </div>
       </div>
 
       <!-- Top-Level Window Switcher -->
       <nav class="main-view-switcher" id="main-view-tabs" aria-label="화면 전환">
         <button type="button" class="main-view-btn active" data-main-view="team">
-          <span>⚔️</span> 내전 팀 짜기
+          팀 짜기
         </button>
         <button type="button" class="main-view-btn" data-main-view="records">
-          <span>📊</span> 전적 · 분석
+          전적 · 분석
           <span id="records-tab-badge" class="tab-badge">0경기</span>
         </button>
       </nav>
 
-      <div class="header-actions" id="team-header-actions">
-        <button id="btn-open-roster" class="btn btn-secondary" title="저장된 친구 명단에서 불러오기">
-          <span>👥</span> 멤버 풀 <span id="roster-count-badge" class="pill-count">0</span>
+      <div class="header-actions">
+        <button type="button" id="btn-open-sync" class="btn btn-secondary btn-sm sync-trigger-btn" title="실시간 DB 동기화, 공유 링크, Discord 웹훅 설정">
+          <span id="sync-status-dot" class="sync-dot offline"></span>
+          <span id="sync-status-label">공유 · DB</span>
         </button>
-        <button id="btn-open-bulk" class="btn btn-secondary" title="여러 명 한 번에 붙여넣기">
-          <span>📋</span> 일괄 입력
-        </button>
-        <button id="btn-fill-sample" class="btn btn-secondary" title="테스트용 예시 10명 + 맞밸 페어 채우기">
-          <span>✨</span> 예시 10명
-        </button>
-        <button id="btn-clear-all" class="btn btn-danger-ghost" title="현재 참가자 초기화">
-          <span>🗑️</span> 초기화
+
+        <div class="header-team-actions" id="team-header-actions">
+          <button type="button" id="btn-open-roster" class="btn btn-secondary btn-sm" title="저장된 멤버 풀 및 시그니처 챔피언 관리">
+            멤버 풀 <span id="roster-count-badge" class="pill-count">0</span>
+          </button>
+          <button type="button" id="btn-open-bulk" class="btn btn-secondary btn-sm" title="여러 명 한 번에 붙여넣기">
+            일괄 입력
+          </button>
+          <button type="button" id="btn-fill-sample" class="btn btn-secondary btn-sm" title="예시 10명 + 맞밸 페어 채우기">
+            예시 10명
+          </button>
+          <button type="button" id="btn-clear-all" class="btn btn-danger-ghost btn-sm" title="현재 참가자 초기화">
+            초기화
+          </button>
+        </div>
+
+        <button type="button" id="btn-theme-toggle" class="btn btn-ghost btn-sm" title="라이트 / 다크 테마 전환" aria-label="테마 전환">
+          다크
         </button>
       </div>
     </header>
@@ -57,8 +68,8 @@
             <h2>참가자 명단</h2>
             <span id="player-count-pill" class="status-pill warn">0 / 10명</span>
           </div>
-          <button id="btn-save-to-roster" class="btn btn-xs btn-ghost" title="현재 참가자들을 멤버 풀에 저장">
-            + 멤버 풀에 저장
+          <button type="button" id="btn-save-to-roster" class="btn btn-xs btn-ghost" title="현재 참가자들을 멤버 풀에 저장">
+            + 멤버 풀 저장
           </button>
         </div>
 
@@ -68,7 +79,7 @@
             <input
               id="input-name"
               type="text"
-              placeholder="소환사명 / 닉네임"
+              placeholder="소환사명"
               maxlength="20"
               autocomplete="off"
               required
@@ -80,14 +91,14 @@
               type="number"
               min="0"
               max="5000"
-              step="25"
-              placeholder="점수"
-              title="세부 MMR 점수 (티어 선택 시 자동 입력, 직접 수정 가능)"
+              step="10"
+              placeholder="레이팅"
+              title="세부 레이팅 점수"
             />
           </div>
 
           <div class="add-form-row-bottom">
-            <div class="role-selector" id="input-roles" title="선호 포지션 선택 (여러 개 선택 가능, 미선택 시 무관)">
+            <div class="role-selector" id="input-roles" title="선호 포지션 선택">
               <button type="button" class="role-chip" data-role="TOP">탑</button>
               <button type="button" class="role-chip" data-role="JGL">정글</button>
               <button type="button" class="role-chip" data-role="MID">미드</button>
@@ -111,29 +122,27 @@
         <!-- Player List Table / Cards -->
         <div class="player-list-wrap">
           <div id="player-list-empty" class="empty-state">
-            <p>아직 추가된 참가자가 없습니다.</p>
-            <p class="empty-hint">위에서 이름만 입력해 추가하거나 <strong>예시 10명</strong> / <strong>일괄 입력</strong>을 사용해보세요.</p>
+            <p>참가자가 없습니다.</p>
+            <p class="empty-hint">닉네임을 추가하거나 <strong>예시 10명</strong> · <strong>멤버 풀</strong>을 불러오세요.</p>
           </div>
           <div id="player-list" class="player-list"></div>
         </div>
 
-        <!-- Direct Pair Match (직접 맞밸 페어 지정) Card -->
+        <!-- Direct Pair Match Card -->
         <div id="pair-card" class="pair-card">
           <div class="pair-card-header">
             <div class="pair-title-wrap">
-              <h3>⚖️ 맞밸 페어 지정</h3>
+              <h3>맞밸 페어 지정</h3>
               <span id="pair-count-badge" class="pair-count-badge">0 / 5쌍</span>
             </div>
-            <button type="button" id="btn-clear-pairs" class="btn btn-xs btn-ghost" title="모든 맞밸 페어 해제">
-              전체 해제
-            </button>
+            <button type="button" id="btn-clear-pairs" class="btn btn-xs btn-ghost">전체 해제</button>
           </div>
 
           <div class="pair-builder-row">
             <select id="pair-select-a" title="첫 번째 선수"></select>
-            <span class="pair-vs">↔</span>
+            <span class="pair-vs">VS</span>
             <select id="pair-select-b" title="맞밸 상대 선수"></select>
-            <button type="button" id="btn-add-pair" class="btn btn-xs btn-primary">+ 묶기</button>
+            <button type="button" id="btn-add-pair" class="btn btn-xs btn-primary">묶기</button>
           </div>
 
           <div id="pair-list" class="pair-list"></div>
@@ -142,28 +151,27 @@
         <!-- Balance & Fix Settings -->
         <div class="settings-card">
           <div class="settings-header">
-            <h3>밸런스 &amp; 추첨 설정</h3>
-            <div style="display:flex;align-items:center;gap:6px;">
-              <button type="button" id="btn-sync-record-tiers" class="btn btn-xs btn-secondary" title="전적·분석 데이터를 바탕으로 참가자/멤버 풀의 내전 티어(1~4티어)와 점수를 자동 반영합니다">
-                📊 전적 티어 반영
+            <h3>밸런스 설정</h3>
+            <div class="settings-header-right">
+              <button type="button" id="btn-sync-record-tiers" class="btn btn-xs btn-secondary" title="전적·보정 티어와 라인별 점수를 참가자 명단에 반영">
+                전적 티어 반영
               </button>
               <span id="fix-summary-badge" class="fix-summary-badge">Fix 0명</span>
             </div>
           </div>
 
           <div class="setting-row">
-            <label class="setting-label">밸런스 방식</label>
             <div class="segmented segmented-4" id="balance-mode-group">
-              <button type="button" class="seg-btn active" data-mode="PAIR_MATCH" title="지정한 맞밸 페어끼리 서로 다른 팀(상대)으로 나누어 추첨합니다">
+              <button type="button" class="seg-btn active" data-mode="PAIR_MATCH" title="지정한 맞밸 페어끼리 서로 다른 팀으로 나눕니다">
                 직접 맞밸
               </button>
-              <button type="button" class="seg-btn" data-mode="LANE_MATCH" title="내전 티어(1~4티어) 및 레이팅 기준으로 팀 총합과 각 라인 1:1 격차를 동시에 맞춥니다">
+              <button type="button" class="seg-btn" data-mode="LANE_MATCH" title="내전 티어(1~4티어) 기준으로 팀 총합과 라인 1:1 격차를 맞춥니다">
                 티어 맞밸
               </button>
-              <button type="button" class="seg-btn" data-mode="TOTAL_ONLY" title="내전 티어(1~4티어) 및 레이팅 기준으로 팀 총합 차이만 최소화합니다">
+              <button type="button" class="seg-btn" data-mode="TOTAL_ONLY" title="내전 티어(1~4티어) 기준으로 팀 총합 차이만 최소화합니다">
                 티어 총합
               </button>
-              <button type="button" class="seg-btn" data-mode="RANDOM" title="맞밸/점수를 무시하고 무작위로 팀을 섞습니다 (Fix는 유지)">
+              <button type="button" class="seg-btn" data-mode="RANDOM" title="무작위로 팀을 섞습니다 (Fix 유지)">
                 완전 랜덤
               </button>
             </div>
@@ -172,11 +180,15 @@
           <div class="setting-row setting-row-inline">
             <label class="toggle-label">
               <input type="checkbox" id="chk-use-roles" checked />
-              <span>선호 포지션 반영</span>
+              <span>선호 포지션</span>
+            </label>
+            <label class="toggle-label" id="lane-tiers-wrap" title="예: 탑 1티어 / 서폿 3티어처럼 배정된 라인의 개인 티어를 사용합니다">
+              <input type="checkbox" id="chk-use-lane-tiers" />
+              <span>라인별 티어 분리</span>
             </label>
             <label class="toggle-label" id="pair-same-lane-wrap">
               <input type="checkbox" id="chk-pair-same-lane" checked />
-              <span>맞밸 페어 같은 라인 맞대결</span>
+              <span>맞밸 같은 라인</span>
             </label>
             <label class="toggle-label">
               <input type="checkbox" id="chk-prevent-repeat" checked />
@@ -186,12 +198,12 @@
 
           <div class="setting-row hidden" id="randomness-row">
             <div class="slider-header">
-              <label class="setting-label" for="slider-randomness">랜덤 다양성 (점수 허용 범위)</label>
+              <label class="setting-label" for="slider-randomness">랜덤 다양성</label>
               <span id="randomness-label" class="slider-val">적정 밸런스</span>
             </div>
             <input id="slider-randomness" type="range" min="0" max="100" step="5" value="30" />
             <div class="slider-ticks">
-              <span>최적 칼밸런스</span>
+              <span>최적 밸런스</span>
               <span>적당히 랜덤</span>
               <span>넓은 랜덤</span>
             </div>
@@ -203,10 +215,10 @@
       <section class="panel right-panel">
         <div class="right-tabs" id="right-tabs">
           <button type="button" class="right-tab active" data-tab="arena">
-            <span>⚔️</span> 5v5 팀 대진표
+            5v5 대진표
           </button>
           <button type="button" class="right-tab" data-tab="fearless">
-            <span>🔥</span> 하드 피어리스
+            하드 피어리스
             <span id="fearless-tab-badge" class="tab-badge">1/5게임 · 제외 0</span>
           </button>
         </div>
@@ -215,24 +227,29 @@
         <div id="tab-arena">
           <div class="arena-toolbar">
             <div class="arena-cta-group">
-              <button id="btn-roll" class="btn btn-gold btn-roll">
-                <span class="roll-icon">🎲</span>
-                <span id="btn-roll-text">랜덤 팀 짜기</span>
+              <button type="button" id="btn-roll" class="btn btn-primary btn-roll">
+                <span id="btn-roll-text">팀 추첨하기</span>
               </button>
-              <button id="btn-reroll-unfixed" class="btn btn-secondary" disabled title="📌 고정(Fix)된 슬롯은 두고 나머지만 다시 섞기">
-                🔄 고정 제외 재추첨
+              <button type="button" id="btn-reroll-unfixed" class="btn btn-secondary" disabled title="고정(Fix)된 자리는 유지하고 나머지만 다시 섞기">
+                고정 제외 재추첨
               </button>
             </div>
 
             <div class="arena-sub-actions">
-              <button id="btn-swap-sides" class="btn btn-secondary btn-sm" disabled title="블루팀과 레드팀 진영 맞바꾸기">
-                ⇄ 진영 스왑
+              <button type="button" id="btn-swap-sides" class="btn btn-secondary btn-sm" disabled title="블루/레드 진영 맞바꾸기">
+                진영 스왑
               </button>
-              <button id="btn-clear-fixes" class="btn btn-ghost btn-sm" title="모든 Fix 고정 해제">
-                📌 고정 해제
+              <button type="button" id="btn-clear-fixes" class="btn btn-ghost btn-sm" title="모든 Fix 해제">
+                고정 해제
               </button>
-              <button id="btn-copy-result" class="btn btn-secondary btn-sm" disabled title="디스코드/카톡에 붙여넣기 좋게 복사">
-                📋 결과 복사
+              <button type="button" id="btn-copy-result" class="btn btn-secondary btn-sm" disabled title="텍스트로 복사">
+                복사
+              </button>
+              <button type="button" id="btn-share-match-link" class="btn btn-secondary btn-sm" title="현재 대진표/피어리스 공유 링크 복사">
+                링크 공유
+              </button>
+              <button type="button" id="btn-discord-match" class="btn btn-secondary btn-sm" disabled title="설정된 Discord 웹훅으로 대진표 전송">
+                디스코드 전송
               </button>
             </div>
           </div>
@@ -240,7 +257,7 @@
           <!-- Score / Match Summary Banner -->
           <div id="match-summary" class="match-summary hidden">
             <div class="team-stat blue">
-              <div class="team-stat-label">🔵 BLUE TEAM</div>
+              <div class="team-stat-label">BLUE TEAM</div>
               <div class="team-stat-values">
                 <span id="blue-total-mmr" class="stat-big">5명</span>
                 <span id="blue-avg-mmr" class="stat-sub"></span>
@@ -253,7 +270,7 @@
             </div>
 
             <div class="team-stat red">
-              <div class="team-stat-label">🔴 RED TEAM</div>
+              <div class="team-stat-label">RED TEAM</div>
               <div class="team-stat-values">
                 <span id="red-total-mmr" class="stat-big">5명</span>
                 <span id="red-avg-mmr" class="stat-sub"></span>
@@ -263,14 +280,14 @@
 
           <!-- Match Board -->
           <div id="match-board-empty" class="arena-empty">
-            <div class="arena-empty-icon">⚔️</div>
-            <h3>5대5 대진표가 여기에 표시됩니다</h3>
-            <p>왼쪽에서 참가자 <strong>10명</strong>을 채운 뒤 <strong>랜덤 팀 짜기</strong>를 눌러주세요.</p>
-            <ul class="feature-hints">
-              <li><strong>직접 맞밸 (페어 지정):</strong> 명단에서 <code>⚖️ 맞밸</code> 버튼을 누르거나 아래 페어 지정에서 두 명을 묶으면 <strong>무조건 상대 팀</strong>으로 나뉩니다.</li>
-              <li><strong>Fix 시스템:</strong> 참가자 목록에서 팀/라인을 고정하거나, 결과판에서 📌 버튼으로 특정 자리를 고정하고 재추첨할 수 있습니다.</li>
-              <li><strong>하드 피어리스:</strong> 상단 <code>🔥 하드 피어리스</code> 탭에서 시리즈 게임 수(Bo3/Bo5)를 정하고, 이전 세트에 픽된 챔피언을 자동 제외할 수 있습니다.</li>
-            </ul>
+            <h3>5대5 대진표</h3>
+            <p>왼쪽에서 10명을 채운 뒤 <strong>팀 추첨하기</strong>를 누르세요.</p>
+            <div class="feature-hints-grid">
+              <div class="hint-chip"><strong>직접 맞밸</strong><span>페어 지정 시 무조건 반대 팀 배정</span></div>
+              <div class="hint-chip"><strong>Fix 고정</strong><span>원하는 팀과 라인 고정 후 재추첨</span></div>
+              <div class="hint-chip"><strong>라인별 티어</strong><span>전적·수동 보정 기반 1~4티어</span></div>
+              <div class="hint-chip"><strong>시그니처 룰</strong><span>원챔 자동 픽 &amp; 피어리스 면제</span></div>
+            </div>
           </div>
 
           <div id="match-board" class="match-board hidden"></div>
@@ -279,14 +296,14 @@
           <div id="arena-footer" class="arena-footer hidden">
             <div class="arena-footer-row">
               <div id="swap-hint" class="swap-hint">
-                💡 카드를 클릭한 뒤 다른 카드를 클릭하면 <strong>수동 자리 교체</strong>, 📌 버튼을 누르면 <strong>그 자리 고정(Fix)</strong>됩니다.
+                카드 2개를 차례로 클릭하면 자리 교체, 고정 버튼으로 해당 자리를 Fix합니다.
               </div>
               <div class="arena-footer-actions">
-                <button type="button" id="btn-send-to-fearless" class="btn btn-secondary btn-sm" title="현재 대진표 팀 구성을 하드 피어리스 현재 게임에 연결">
-                  🔥 피어리스 픽 기록 →
+                <button type="button" id="btn-send-to-fearless" class="btn btn-secondary btn-sm">
+                  피어리스 픽 →
                 </button>
-                <button type="button" id="btn-send-to-records" class="btn btn-secondary btn-sm" title="현재 대진표 팀 구성으로 전적 입력하기">
-                  📊 경기 결과 기록 →
+                <button type="button" id="btn-send-to-records" class="btn btn-secondary btn-sm">
+                  경기 결과 기록 →
                 </button>
               </div>
             </div>
@@ -298,27 +315,30 @@
         <div id="tab-fearless" class="hidden">
           <div class="fearless-topbar">
             <div class="fearless-series-controls">
-              <span class="setting-label">총 게임 수</span>
+              <span class="setting-label">시리즈</span>
               <div class="segmented fearless-bo-group" id="fearless-bo-group">
-                <button type="button" class="seg-btn" data-games="3">3게임 (Bo3)</button>
-                <button type="button" class="seg-btn active" data-games="5">5게임 (Bo5)</button>
-                <button type="button" class="seg-btn" data-games="7">7게임 (Bo7)</button>
+                <button type="button" class="seg-btn" data-games="3">Bo3</button>
+                <button type="button" class="seg-btn active" data-games="5">Bo5</button>
+                <button type="button" class="seg-btn" data-games="7">Bo7</button>
               </div>
               <div class="fearless-custom-games">
-                <input type="number" id="fearless-custom-count" min="1" max="15" value="5" title="원하는 게임 수 직접 입력 (1~15)" />
-                <span>게임</span>
+                <input type="number" id="fearless-custom-count" min="1" max="15" value="5" title="게임 수 직접 입력 (1~15)" />
+                <span>세트</span>
               </div>
             </div>
 
             <div class="fearless-actions">
-              <button type="button" id="btn-fearless-sync-names" class="btn btn-secondary btn-sm" title="현재 5v5 대진표의 소환사 이름을 이 게임 슬롯에 표시">
-                👥 대진표 이름 연동
+              <button type="button" id="btn-fearless-sync-names" class="btn btn-secondary btn-sm">
+                대진표 연동
               </button>
-              <button type="button" id="btn-fearless-copy" class="btn btn-secondary btn-sm" title="제외된 챔피언 목록을 디스코드/카톡용으로 복사">
-                📋 제외 챔피언 복사
+              <button type="button" id="btn-fearless-copy" class="btn btn-secondary btn-sm">
+                제외 목록 복사
               </button>
-              <button type="button" id="btn-fearless-reset" class="btn btn-danger-ghost btn-sm" title="모든 세트의 피어리스 픽 기록 초기화">
-                🗑️ 시리즈 초기화
+              <button type="button" id="btn-discord-fearless" class="btn btn-secondary btn-sm">
+                디스코드 전송
+              </button>
+              <button type="button" id="btn-fearless-reset" class="btn btn-danger-ghost btn-sm">
+                초기화
               </button>
             </div>
           </div>
@@ -327,26 +347,26 @@
           <div class="fearless-status-bar">
             <div class="fearless-game-tabs" id="fearless-game-tabs"></div>
             <div class="fearless-stats-pills">
-              <button type="button" id="fearless-exempt-pill" class="fearless-pill exempt" title="클릭해서 면제 챔피언 설정 (오승민 룰: 노틸러스 매 게임 픽 가능)">⭐ 면제: 노틸러스 (오승민 룰)</button>
-              <span id="fearless-excluded-pill" class="fearless-pill banned">이전 픽 제외 0개</span>
-              <span id="fearless-available-pill" class="fearless-pill avail">사용 가능 173 / 173</span>
+              <button type="button" id="fearless-exempt-pill" class="fearless-pill exempt" title="클릭해서 피어리스 면제 챔피언 설정">면제: 노틸러스</button>
+              <span id="fearless-excluded-pill" class="fearless-pill banned">제외 0</span>
+              <span id="fearless-available-pill" class="fearless-pill avail">가능 173</span>
             </div>
           </div>
 
           <div id="fearless-exempt-editor" class="fearless-exempt-editor hidden">
             <div class="fearless-exempt-head">
               <div>
-                <strong>⭐ 하드 피어리스 면제 챔피언 설정</strong>
-                <span class="fearless-exempt-sub">면제된 챔피언은 이전 게임에 나와도 다음 게임에서 제외되지 않습니다. (예: 노틸러스 원챔 '오승민' 룰)</span>
+                <strong>하드 피어리스 면제 챔피언</strong>
+                <span class="fearless-exempt-sub">이전 세트에 픽되어도 다음 세트에서 제외되지 않습니다. (멤버 풀 시그니처 자동 포함)</span>
               </div>
-              <button type="button" id="btn-fearless-exempt-close" class="btn btn-ghost btn-xs">닫기 ✕</button>
+              <button type="button" id="btn-fearless-exempt-close" class="btn btn-ghost btn-xs">닫기</button>
             </div>
             <div class="fearless-exempt-body">
               <div id="fearless-exempt-chips" class="fearless-exempt-chips"></div>
               <div class="fearless-exempt-add-row">
                 <select id="fearless-exempt-select"></select>
-                <button type="button" id="btn-fearless-exempt-add" class="btn btn-secondary btn-xs">+ 면제 추가</button>
-                <button type="button" id="btn-fearless-exempt-reset" class="btn btn-ghost btn-xs">기본값(노틸러스)</button>
+                <button type="button" id="btn-fearless-exempt-add" class="btn btn-secondary btn-xs">+ 추가</button>
+                <button type="button" id="btn-fearless-exempt-reset" class="btn btn-ghost btn-xs">기본값</button>
               </div>
             </div>
           </div>
@@ -356,12 +376,12 @@
             <div class="fearless-draft-header">
               <div>
                 <h3 id="fearless-draft-title">1게임 픽 기록</h3>
-                <p id="fearless-draft-sub" class="fearless-draft-sub">슬롯을 클릭한 뒤 아래 챔피언을 선택하세요. (이전 게임에 나온 챔피언은 자동으로 픽 제외됩니다)</p>
+                <p id="fearless-draft-sub" class="fearless-draft-sub">슬롯을 선택한 뒤 아래 챔피언을 클릭하세요.</p>
               </div>
               <div class="fearless-draft-btns">
-                <button type="button" id="btn-fearless-to-records" class="btn btn-secondary btn-xs" title="현재 게임의 챔피언 픽과 이름을 전적 입력 폼으로 보내기">📊 이 세트 전적 기록</button>
-                <button type="button" id="btn-fearless-clear-game" class="btn btn-ghost btn-xs">현재 게임 비우기</button>
-                <button type="button" id="btn-fearless-next-game" class="btn btn-gold btn-sm">다음 게임으로 →</button>
+                <button type="button" id="btn-fearless-to-records" class="btn btn-secondary btn-xs">전적 기록 →</button>
+                <button type="button" id="btn-fearless-clear-game" class="btn btn-ghost btn-xs">세트 비우기</button>
+                <button type="button" id="btn-fearless-next-game" class="btn btn-primary btn-sm">다음 게임 →</button>
               </div>
             </div>
 
@@ -371,7 +391,7 @@
           <!-- Excluded Champions Summary (Prior Games) -->
           <div class="fearless-excluded-box" id="fearless-excluded-box">
             <div class="fearless-excluded-header">
-              <h4>🚫 하드 피어리스 픽 제외 목록 (<span id="fearless-excluded-count">0</span>명)</h4>
+              <h4>픽 제외 목록 (<span id="fearless-excluded-count">0</span>)</h4>
               <span class="fearless-excluded-note" id="fearless-excluded-note">1게임에서는 제외된 챔피언이 없습니다.</span>
             </div>
             <div id="fearless-excluded-list" class="fearless-excluded-list"></div>
@@ -384,7 +404,7 @@
                 <input
                   type="text"
                   id="fearless-search"
-                  placeholder="챔피언 검색 (한글, 초성 ㅇㅅㅇ, 영문)..."
+                  placeholder="챔피언 검색 (한글, 초성 ㅇㅅㅇ, 영문)"
                   autocomplete="off"
                 />
                 <button type="button" id="btn-fearless-search-clear" class="btn-icon hidden" title="검색어 지우기">✕</button>
@@ -402,7 +422,7 @@
 
               <label class="toggle-label">
                 <input type="checkbox" id="chk-fearless-hide-banned" />
-                <span>제외 챔피언 숨기기</span>
+                <span>제외 숨기기</span>
               </label>
             </div>
 
@@ -419,25 +439,25 @@
           <!-- Top Actions & Overview -->
           <div class="records-topbar">
             <div class="records-title-wrap">
-              <h3>📊 내전 전적 · 게임 분석</h3>
-              <span class="records-subtitle"><code>.rofl</code> 리플레이 파일을 끌어다 놓거나 1클릭으로 전적을 기록하면 승률 · MVP · 상성을 자동 분석합니다.</span>
+              <h3>전적 · 게임 분석</h3>
+              <span class="records-subtitle"><code>.rofl</code> 리플레이 업로드 또는 1클릭 저장으로 승률 · 최근 10경기 폼 · 라인별 1~4티어를 분석합니다.</span>
             </div>
             <div class="records-actions">
               <button type="button" id="btn-back-to-team" class="btn btn-secondary btn-sm">
-                ← 팀 짜기 창으로
+                ← 팀 짜기
               </button>
               <button type="button" id="btn-toggle-record-form" class="btn btn-secondary btn-sm">
-                ✏️ 직접 입력
+                직접 입력
               </button>
-              <button type="button" id="btn-records-export" class="btn btn-secondary btn-sm" title="전적 데이터를 JSON 파일로 백업">
-                💾 백업 내보내기
+              <button type="button" id="btn-records-export" class="btn btn-secondary btn-sm" title="전적 JSON 내보내기">
+                내보내기
               </button>
-              <button type="button" id="btn-records-import" class="btn btn-secondary btn-sm" title="백업한 JSON 파일 불러오기">
-                📂 백업 불러오기
+              <button type="button" id="btn-records-import" class="btn btn-secondary btn-sm" title="전적 JSON 불러오기">
+                불러오기
               </button>
               <input type="file" id="input-records-import" accept=".json,application/json" class="hidden" />
-              <button type="button" id="btn-records-clear" class="btn btn-danger-ghost btn-sm" title="저장된 모든 내전 전적 삭제">
-                🗑️ 전적 초기화
+              <button type="button" id="btn-records-clear" class="btn btn-danger-ghost btn-sm" title="모든 전적 삭제">
+                초기화
               </button>
             </div>
           </div>
@@ -446,18 +466,16 @@
           <div class="records-import-hub">
             <div id="rofl-dropzone" class="rofl-dropzone" tabindex="0" role="button" aria-label="LoL 리플레이 파일(.rofl) 업로드">
               <input type="file" id="input-rofl-files" accept=".rofl" multiple class="hidden" />
-              <div class="rofl-drop-icon">🎮</div>
               <div class="rofl-drop-body">
                 <div class="rofl-drop-title">
-                  <strong>리플레이 파일(<code>.rofl</code>) 드래그 &amp; 드롭</strong>
-                  <span class="rofl-badge-new">자동 분석</span>
+                  <strong>리플레이 파일(<code>.rofl</code>) 드롭</strong>
+                  <span class="rofl-badge-new">자동 파싱</span>
                 </div>
                 <p class="rofl-drop-desc">
-                  롤 리플레이 파일을 올리면 <strong>승패 · 골드 · 딜량(물리/마법/고정) · 한타(CC/킬관여) · 시야/제어와드 · 아이템</strong>까지 OP.GG/LOL.PS처럼 자동 분석합니다.
+                  승패 · KDA · 딜량 · 시야 · 골드 · 아이템을 자동 추출합니다. (<code>문서\League of Legends\Replays</code>)
                 </p>
                 <div class="rofl-drop-meta">
-                  <span class="rofl-path-hint" title="윈도우 기본 리플레이 폴더 경로">📁 기본 경로: <code>문서\League of Legends\Replays</code></span>
-                  <button type="button" id="btn-rofl-browse" class="btn btn-gold btn-xs">📂 .rofl 파일 선택</button>
+                  <button type="button" id="btn-rofl-browse" class="btn btn-primary btn-xs">.rofl 파일 선택</button>
                 </div>
               </div>
             </div>
@@ -475,36 +493,36 @@
           <div id="record-form-card" class="record-form-card hidden">
             <div class="record-form-header">
               <div>
-                <h4 id="record-form-title">📝 새 내전 경기 기록</h4>
-                <p class="record-form-hint">닉네임과 승리 팀만 선택해도 기록되며, 챔피언 · KDA · 딜량을 넣으면 MVP와 상세 게임 분석까지 계산됩니다.</p>
+                <h4 id="record-form-title">새 경기 기록</h4>
+                <p class="record-form-hint">닉네임과 승리 팀만 입력해도 저장됩니다.</p>
               </div>
               <div class="record-form-quick-btns">
-                <button type="button" id="btn-rf-from-arena" class="btn btn-secondary btn-xs" title="5v5 대진표의 현재 팀 구성을 불러오기">⚔️ 대진표 불러오기</button>
-                <button type="button" id="btn-rf-from-fearless" class="btn btn-secondary btn-xs" title="하드 피어리스 현재 게임 픽/이름 불러오기">🔥 피어리스 불러오기</button>
-                <button type="button" id="btn-rf-swap-teams" class="btn btn-ghost btn-xs" title="블루팀과 레드팀 서로 바꾸기">⇄ 팀 스왑</button>
-                <button type="button" id="btn-rf-close" class="btn btn-ghost btn-xs">접기 ✕</button>
+                <button type="button" id="btn-rf-from-arena" class="btn btn-secondary btn-xs">대진표 불러오기</button>
+                <button type="button" id="btn-rf-from-fearless" class="btn btn-secondary btn-xs">피어리스 불러오기</button>
+                <button type="button" id="btn-rf-swap-teams" class="btn btn-ghost btn-xs">팀 스왑</button>
+                <button type="button" id="btn-rf-close" class="btn btn-ghost btn-xs">접기</button>
               </div>
             </div>
 
             <!-- Match Metadata & Winner -->
             <div class="record-meta-row">
               <div class="record-meta-field">
-                <label for="rf-date">경기 날짜</label>
+                <label for="rf-date">날짜</label>
                 <input type="date" id="rf-date" />
               </div>
               <div class="record-meta-field">
                 <label for="rf-label">세트 / 메모</label>
-                <input type="text" id="rf-label" placeholder="예: 1세트, 결승전, 피어리스 3G" maxlength="40" />
+                <input type="text" id="rf-label" placeholder="예: 1세트, 결승" maxlength="40" />
               </div>
               <div class="record-meta-field record-meta-duration">
-                <label for="rf-duration">게임 시간(분)</label>
-                <input type="number" id="rf-duration" min="1" max="120" placeholder="예: 29" />
+                <label for="rf-duration">시간(분)</label>
+                <input type="number" id="rf-duration" min="1" max="120" placeholder="29" />
               </div>
               <div class="record-meta-field record-meta-winner">
-                <label>승리 팀 (필수)</label>
+                <label>승리 팀</label>
                 <div class="winner-toggle" id="rf-winner-group">
-                  <button type="button" class="winner-btn blue active" data-winner="BLUE">🔵 BLUE 승리</button>
-                  <button type="button" class="winner-btn red" data-winner="RED">🔴 RED 승리</button>
+                  <button type="button" class="winner-btn blue active" data-winner="BLUE">BLUE 승리</button>
+                  <button type="button" class="winner-btn red" data-winner="RED">RED 승리</button>
                 </div>
               </div>
             </div>
@@ -518,18 +536,18 @@
             <div class="record-form-footer">
               <div class="record-form-live-preview" id="rf-live-preview"></div>
               <div class="record-form-submit-btns">
-                <button type="button" id="btn-rf-reset" class="btn btn-ghost btn-sm">입력 비우기</button>
-                <button type="button" id="btn-rf-save" class="btn btn-gold btn-sm">💾 전적 저장하기</button>
+                <button type="button" id="btn-rf-reset" class="btn btn-ghost btn-sm">비우기</button>
+                <button type="button" id="btn-rf-save" class="btn btn-primary btn-sm">전적 저장</button>
               </div>
             </div>
           </div>
 
           <!-- Analytics Sub-tabs -->
           <div class="records-subtabs" id="records-subtabs">
-            <button type="button" class="records-subtab active" data-subtab="overview">📈 종합 · 개인 랭킹</button>
-            <button type="button" class="records-subtab" data-subtab="matchups">⚖️ 맞밸 · 듀오 상성</button>
-            <button type="button" class="records-subtab" data-subtab="champions">🏆 챔피언 통계</button>
-            <button type="button" class="records-subtab" data-subtab="history">📜 경기 내역 (<span id="records-history-count">0</span>)</button>
+            <button type="button" class="records-subtab active" data-subtab="overview">개인 랭킹 · 티어 보정</button>
+            <button type="button" class="records-subtab" data-subtab="matchups">맞밸 · 듀오 상성</button>
+            <button type="button" class="records-subtab" data-subtab="champions">챔피언 통계</button>
+            <button type="button" class="records-subtab" data-subtab="history">경기 내역 (<span id="records-history-count">0</span>)</button>
           </div>
 
           <!-- Subtab Content Containers -->
@@ -547,18 +565,16 @@
     <div class="modal">
       <div class="modal-header">
         <h3>참가자 일괄 입력</h3>
-        <button class="modal-close" data-close="modal-bulk">✕</button>
+        <button type="button" class="modal-close" data-close="modal-bulk">✕</button>
       </div>
       <div class="modal-body">
         <p class="modal-desc">
-          한 줄에 한 명씩 닉네임(과 선택 포지션/내전 티어 1~4티어)을 적거나, <code>vs</code>로 바로 맞밸 페어를 적을 수 있습니다.
+          한 줄에 한 명씩 닉네임(과 티어 1~4티어 · 포지션) 또는 <code>vs</code> 맞밸 페어를 입력하세요.
         </p>
         <div class="bulk-example">
-          예시 (닉네임만 입력해도 OK):<br />
-          <code>김철수 vs 이영희</code> (두 명 추가 + 자동 맞밸 묶기!)<br />
+          <code>김철수 vs 이영희</code><br />
           <code>페이커 1티어 미드</code><br />
-          <code>오승민 3티어 서폿</code><br />
-          <code>홍길동 2티어 탑/정글</code>
+          <code>오승민 4티어 서폿</code>
         </div>
         <textarea
           id="bulk-textarea"
@@ -571,28 +587,120 @@
         </label>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-ghost" data-close="modal-bulk">취소</button>
-        <button id="btn-apply-bulk" class="btn btn-primary">적용하기</button>
+        <button type="button" class="btn btn-ghost" data-close="modal-bulk">취소</button>
+        <button type="button" id="btn-apply-bulk" class="btn btn-primary">적용하기</button>
       </div>
     </div>
   </div>
 
-  <!-- Roster (Saved Friends) Modal -->
+  <!-- Roster (Saved Friends & Signature Rules) Modal -->
   <div id="modal-roster" class="modal-backdrop hidden">
     <div class="modal modal-lg">
       <div class="modal-header">
-        <h3>👥 멤버 풀 (자주 하는 내전 멤버)</h3>
-        <button class="modal-close" data-close="modal-roster">✕</button>
+        <h3>멤버 풀 · 시그니처 룰</h3>
+        <button type="button" class="modal-close" data-close="modal-roster">✕</button>
       </div>
       <div class="modal-body">
-        <p class="modal-desc">
-          자주 같이 내전하는 친구들을 저장해두고, 클릭해서 오늘의 10명 명단에 바로 넣거나 뺄 수 있습니다. (브라우저에 자동 저장됨)
-        </p>
+        <form id="roster-add-form" class="roster-add-form">
+          <input type="text" id="roster-input-name" placeholder="소환사명" maxlength="20" required />
+          <select id="roster-input-tier"></select>
+          <select id="roster-input-sig" title="원챔/시그니처 챔피언 (피어리스 자동 배치 및 면제)">
+            <option value="">시그니처 없음</option>
+          </select>
+          <label class="toggle-label" title="하드 피어리스에서 이 시그니처 챔피언을 매 세트 픽 허용(면제)합니다">
+            <input type="checkbox" id="roster-input-exempt" checked />
+            <span>피어리스 면제</span>
+          </label>
+          <button type="submit" class="btn btn-primary btn-xs" id="btn-roster-save-member">+ 등록/수정</button>
+        </form>
         <div id="roster-list" class="roster-list"></div>
       </div>
       <div class="modal-footer">
-        <button id="btn-roster-clear" class="btn btn-danger-ghost">멤버 풀 비우기</button>
-        <button class="btn btn-primary" data-close="modal-roster">닫기</button>
+        <button type="button" id="btn-roster-clear" class="btn btn-danger-ghost">멤버 풀 비우기</button>
+        <button type="button" class="btn btn-primary" data-close="modal-roster">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cloud DB Sync, Share Link & Discord Webhook Modal -->
+  <div id="modal-sync" class="modal-backdrop hidden">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3>실시간 공유 DB · 링크 공유 · Discord 웹훅</h3>
+        <button type="button" class="modal-close" data-close="modal-sync">✕</button>
+      </div>
+      <div class="modal-body sync-modal-body">
+        <!-- Section 1: Quick Share Link -->
+        <div class="sync-section">
+          <div class="sync-section-head">
+            <h4>링크로 즉시 공유</h4>
+            <span class="sync-badge-pill">설정 불필요</span>
+          </div>
+          <p class="sync-section-desc">현재 대진표, 하드 피어리스, 멤버 풀, 전적을 URL에 압축해 복사합니다. DB 연동 중이면 친구가 열자마자 같은 방에 자동 연결됩니다.</p>
+          <div class="sync-action-row">
+            <button type="button" id="btn-copy-share-snapshot" class="btn btn-primary btn-sm">스냅샷 링크 복사</button>
+            <button type="button" id="btn-copy-db-invite" class="btn btn-secondary btn-sm hidden">실시간 DB 초대 링크 복사</button>
+          </div>
+        </div>
+
+        <!-- Section 2: Free Cloud DB (Firebase RTDB / Supabase) -->
+        <div class="sync-section">
+          <div class="sync-section-head">
+            <h4>무료 실시간 공유 DB 연동</h4>
+            <span id="sync-modal-state-pill" class="sync-badge-pill">로컬 저장</span>
+          </div>
+          <p class="sync-section-desc">Firebase Realtime DB 또는 Supabase 무료 플랜을 연결하면 모든 친구가 전적 · 티어 · 피어리스 현황을 실시간으로 함께 봅니다.</p>
+
+          <div class="sync-provider-row">
+            <div class="segmented" id="sync-provider-group">
+              <button type="button" class="seg-btn active" data-provider="none">사용 안 함</button>
+              <button type="button" class="seg-btn" data-provider="firebase">Firebase RTDB</button>
+              <button type="button" class="seg-btn" data-provider="supabase">Supabase</button>
+            </div>
+          </div>
+
+          <div id="sync-fields-wrap" class="sync-fields-wrap hidden">
+            <div class="sync-field">
+              <label for="sync-input-url" id="sync-url-label">Database URL</label>
+              <input type="text" id="sync-input-url" placeholder="https://your-project-default-rtdb.firebaseio.com" />
+            </div>
+            <div class="sync-field hidden" id="sync-key-wrap">
+              <label for="sync-input-key">Supabase Anon Public Key</label>
+              <input type="text" id="sync-input-key" placeholder="eyJhbGciOi..." />
+            </div>
+            <div class="sync-field-row">
+              <div class="sync-field">
+                <label for="sync-input-room">방 코드 (Room ID)</label>
+                <input type="text" id="sync-input-room" value="main" maxlength="32" placeholder="main" />
+              </div>
+              <div class="sync-field sync-btn-align">
+                <button type="button" id="btn-sync-connect" class="btn btn-primary btn-sm">연결 &amp; 동기화</button>
+                <button type="button" id="btn-sync-pull" class="btn btn-secondary btn-sm">새로고침</button>
+                <button type="button" id="btn-sync-push" class="btn btn-secondary btn-sm">내 데이터 올리기</button>
+              </div>
+            </div>
+            <div id="sync-setup-guide" class="sync-setup-guide"></div>
+          </div>
+        </div>
+
+        <!-- Section 3: Discord Webhook -->
+        <div class="sync-section">
+          <div class="sync-section-head">
+            <h4>Discord 웹훅 연동</h4>
+            <span id="discord-status-pill" class="sync-badge-pill">미설정</span>
+          </div>
+          <p class="sync-section-desc">디스코드 채널 설정 → 연동 → 웹후크 URL을 넣으면 대진표 · 피어리스 · 경기 MVP를 바로 전송합니다.</p>
+          <div class="sync-field-row">
+            <div class="sync-field" style="flex:1;">
+              <input type="text" id="input-discord-webhook" placeholder="https://discord.com/api/webhooks/..." />
+            </div>
+            <button type="button" id="btn-save-discord" class="btn btn-primary btn-sm">저장</button>
+            <button type="button" id="btn-test-discord" class="btn btn-secondary btn-sm">테스트 전송</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close="modal-sync">닫기</button>
       </div>
     </div>
   </div>

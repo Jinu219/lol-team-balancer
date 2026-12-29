@@ -539,8 +539,22 @@ function normalizeRecordEntry(raw) {
   };
 }
 
-function normalizeFearlessState(raw) {
-  if (!raw || typeof raw !== 'object') return;
+function normalizeFearlessState(raw, { keepView = false } = {}) {
+  if (!state.fearless || typeof state.fearless !== 'object') {
+    state.fearless = {
+      activeTab: 'arena',
+      totalGames: 5,
+      currentGameIdx: 0,
+      games: Array.from({ length: 5 }, createEmptyFearlessGame),
+      exemptChamps: [...DEFAULT_FEARLESS_EXEMPT_CHAMPS],
+      exemptEditorOpen: false,
+      selectedSlot: { team: 'blue', laneIdx: 0 },
+      search: '',
+      tagFilter: 'ALL',
+      hideBanned: false,
+    };
+  }
+  if (!raw || typeof raw !== 'object') return state.fearless;
   const total = Math.max(1, Math.min(15, parseInt(raw.totalGames, 10) || 5));
   const games = Array.isArray(raw.games) ? raw.games : [];
   const normalizedGames = Array.from({ length: total }, (_, idx) => {
@@ -562,14 +576,17 @@ function normalizeFearlessState(raw) {
     ? raw.exemptChamps.filter((cid) => typeof cid === 'string' && CHAMPION_MAP[cid])
     : [...DEFAULT_FEARLESS_EXEMPT_CHAMPS];
   state.fearless.currentGameIdx = Math.max(0, Math.min(total - 1, parseInt(raw.currentGameIdx, 10) || 0));
-  if (raw.mainView === 'records' || raw.activeTab === 'records') {
-    state.mainView = 'records';
-  } else {
-    state.mainView = 'team';
+  if (!keepView) {
+    if (raw.mainView === 'records' || raw.activeTab === 'records') {
+      state.mainView = 'records';
+    } else {
+      state.mainView = 'team';
+    }
+    state.fearless.activeTab = raw.activeTab === 'fearless' ? 'fearless' : 'arena';
   }
-  state.fearless.activeTab = raw.activeTab === 'fearless' ? 'fearless' : 'arena';
   state.fearless.hideBanned = Boolean(raw.hideBanned);
   state.fearless.tagFilter = typeof raw.tagFilter === 'string' ? raw.tagFilter : 'ALL';
+  return state.fearless;
 }
 
 function migratePlayerTierObj(item) {
@@ -6113,7 +6130,9 @@ function applyCloudPayload(data) {
   if (Array.isArray(data.roster)) state.roster = data.roster.map(migratePlayerTierObj);
   if (data.tierProfiles && typeof data.tierProfiles === 'object') state.tierProfiles = data.tierProfiles;
   if (data.settings && typeof data.settings === 'object') state.settings = { ...state.settings, ...data.settings };
-  if (data.fearless && typeof data.fearless === 'object') state.fearless = normalizeFearlessState(data.fearless);
+  if (data.fearless && typeof data.fearless === 'object') {
+    state.fearless = normalizeFearlessState(data.fearless, { keepView: true });
+  }
   if (Array.isArray(data.records)) state.records = data.records.map(normalizeRecordEntry).filter(Boolean);
   if (data.currentMatch && Array.isArray(data.currentMatch.blue) && Array.isArray(data.currentMatch.red)) {
     state.currentMatch = data.currentMatch;
@@ -6360,7 +6379,7 @@ function checkIncomingShareParams() {
       const snap = decodeShareBase64(hash.slice(7));
       if (snap && snap.v === 1) {
         if (snap.settings) state.settings = { ...state.settings, ...snap.settings };
-        if (snap.fearless) state.fearless = normalizeFearlessState(snap.fearless);
+        if (snap.fearless) state.fearless = normalizeFearlessState(snap.fearless, { keepView: true });
         if (snap.currentMatch && Array.isArray(snap.currentMatch.blue) && Array.isArray(snap.currentMatch.red)) {
           const all = [...snap.currentMatch.blue, ...snap.currentMatch.red].map((p) => ({
             ...migratePlayerTierObj(p),

@@ -129,6 +129,13 @@ function createEmptyRecordDraft() {
 // =========================================================
 // State
 // =========================================================
+const DEFAULT_CLOUD_CONFIG = {
+  provider: 'firebase',
+  url: 'https://lol-teammanager-cfab6-default-rtdb.asia-southeast1.firebasedatabase.app',
+  key: '',
+  roomId: 'main',
+};
+
 const state = {
   players: [], // { id, name, tier, mmr, laneTiers?: {}, roles: [], fixTeam, fixLane, active }
   pairs: [],   // { id, a: playerId, b: playerId }
@@ -143,10 +150,10 @@ const state = {
     randomness: 30,
   },
   cloud: {
-    provider: 'none', // 'none' | 'firebase' | 'supabase'
-    url: '',
-    key: '',
-    roomId: 'main',
+    provider: DEFAULT_CLOUD_CONFIG.provider, // 'none' | 'firebase' | 'supabase'
+    url: DEFAULT_CLOUD_CONFIG.url,
+    key: DEFAULT_CLOUD_CONFIG.key,
+    roomId: DEFAULT_CLOUD_CONFIG.roomId,
     discordWebhook: '',
     status: 'offline', // 'offline' | 'online' | 'syncing' | 'error'
     lastSyncAt: 0,
@@ -676,15 +683,31 @@ function loadState() {
     if (cs) {
       const parsedCs = JSON.parse(cs);
       if (parsedCs && typeof parsedCs === 'object') {
-        state.cloud = {
-          ...state.cloud,
-          provider: parsedCs.provider === 'firebase' || parsedCs.provider === 'supabase' ? parsedCs.provider : 'none',
-          url: typeof parsedCs.url === 'string' ? parsedCs.url : '',
-          key: typeof parsedCs.key === 'string' ? parsedCs.key : '',
-          roomId: typeof parsedCs.roomId === 'string' && parsedCs.roomId ? parsedCs.roomId : 'main',
-          discordWebhook: typeof parsedCs.discordWebhook === 'string' ? parsedCs.discordWebhook : '',
-          updatedAt: Number.isFinite(Number(parsedCs.updatedAt)) ? Number(parsedCs.updatedAt) : 0,
-        };
+        const hasExplicitCloud =
+          (parsedCs.provider === 'firebase' || parsedCs.provider === 'supabase') &&
+          typeof parsedCs.url === 'string' &&
+          parsedCs.url.trim().length > 0;
+        if (hasExplicitCloud) {
+          state.cloud = {
+            ...state.cloud,
+            provider: parsedCs.provider,
+            url: parsedCs.url,
+            key: typeof parsedCs.key === 'string' ? parsedCs.key : '',
+            roomId: typeof parsedCs.roomId === 'string' && parsedCs.roomId ? parsedCs.roomId : 'main',
+            discordWebhook: typeof parsedCs.discordWebhook === 'string' ? parsedCs.discordWebhook : '',
+            updatedAt: Number.isFinite(Number(parsedCs.updatedAt)) ? Number(parsedCs.updatedAt) : 0,
+          };
+        } else {
+          state.cloud = {
+            ...state.cloud,
+            provider: DEFAULT_CLOUD_CONFIG.provider,
+            url: DEFAULT_CLOUD_CONFIG.url,
+            key: DEFAULT_CLOUD_CONFIG.key,
+            roomId: DEFAULT_CLOUD_CONFIG.roomId,
+            discordWebhook: typeof parsedCs.discordWebhook === 'string' ? parsedCs.discordWebhook : '',
+            updatedAt: 0,
+          };
+        }
       }
     }
 

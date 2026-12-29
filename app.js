@@ -663,11 +663,19 @@ function migratePlayerTierObj(item) {
   const riotId = typeof item.riotId === 'string' ? item.riotId.trim() : '';
   const realName = typeof item.realName === 'string' ? item.realName.trim() : '';
   const aliases = parseAliasesList(item.aliases);
+  const roles = Array.isArray(item.roles) ? item.roles.filter((r) => LANE_MAP[r]) : [];
+  const fixTeam = item.fixTeam === 'BLUE' || item.fixTeam === 'RED' ? item.fixTeam : 'NONE';
+  const fixLane = LANE_MAP[item.fixLane] ? item.fixLane : 'NONE';
+  const active = item.active !== false;
   return {
     ...item,
     tier: nextTier,
     mmr: Math.round(nextMmr),
     laneTiers: cleanLaneTiers,
+    roles,
+    fixTeam,
+    fixLane,
+    active,
     signatureChampId,
     fearlessExempt: item.fearlessExempt !== false,
     ...(riotId ? { riotId } : {}),
@@ -1788,7 +1796,7 @@ function renderPlayerList() {
       ).join('');
 
       const roleBtns = LANES.map((l) => {
-        const active = p.roles.includes(l.id);
+        const active = Array.isArray(p.roles) && p.roles.includes(l.id);
         return `<button type="button" class="mini-role-btn ${active ? 'active' : ''}" data-action="toggle-role" data-id="${p.id}" data-role="${l.id}">${l.short}</button>`;
       }).join('');
 
@@ -6311,7 +6319,11 @@ function applyCloudPayload(data) {
   }
   if (Array.isArray(data.records)) state.records = data.records.map(normalizeRecordEntry).filter(Boolean);
   if (data.currentMatch && Array.isArray(data.currentMatch.blue) && Array.isArray(data.currentMatch.red)) {
-    state.currentMatch = data.currentMatch;
+    state.currentMatch = {
+      ...data.currentMatch,
+      blue: data.currentMatch.blue.map(migratePlayerTierObj),
+      red: data.currentMatch.red.map(migratePlayerTierObj),
+    };
     state.currentMatch.metrics = computeMatchMetrics(state.currentMatch.blue, state.currentMatch.red);
   }
   if (Number.isFinite(Number(data.updatedAt))) {

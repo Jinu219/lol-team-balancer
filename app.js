@@ -6038,20 +6038,22 @@ function renderSyncStatusUI() {
   const c = state.cloud;
   els.syncStatusDot.className = 'sync-dot';
   if (c.provider === 'none' || !c.url) {
-    els.syncStatusLabel.textContent = '공유 · DB';
+    els.syncStatusDot.classList.add('offline');
+    els.syncStatusLabel.textContent = 'DB';
     return;
   }
-  const provName = c.provider === 'firebase' ? 'Firebase' : 'Supabase';
+  const provName = c.provider === 'firebase' ? 'FB' : 'SB';
   if (c.status === 'syncing') {
     els.syncStatusDot.classList.add('syncing');
-    els.syncStatusLabel.textContent = `${provName} 동기화중...`;
+    els.syncStatusLabel.textContent = `${provName} 동기화`;
   } else if (c.status === 'error') {
     els.syncStatusDot.classList.add('error');
     els.syncStatusLabel.textContent = `${provName} 오류`;
   } else if (c.status === 'connected') {
-    els.syncStatusDot.classList.add('connected');
-    els.syncStatusLabel.textContent = `${provName} 연결됨`;
+    els.syncStatusDot.classList.add('online');
+    els.syncStatusLabel.textContent = `${provName} 연결`;
   } else {
+    els.syncStatusDot.classList.add('offline');
     els.syncStatusLabel.textContent = `${provName} 대기`;
   }
 }

@@ -33,11 +33,6 @@
       </nav>
 
       <div class="header-actions">
-        <button type="button" id="btn-open-sync" class="btn btn-secondary btn-sm sync-trigger-btn" title="실시간 DB 동기화, 공유 링크, Discord 웹훅 설정">
-          <span id="sync-status-dot" class="sync-dot offline"></span>
-          <span id="sync-status-label">공유 · DB</span>
-        </button>
-
         <div class="header-team-actions" id="team-header-actions">
           <button type="button" id="btn-open-roster" class="btn btn-secondary btn-sm" title="저장된 멤버 풀 및 시그니처 챔피언 관리">
             멤버 풀 <span id="roster-count-badge" class="pill-count">0</span>
@@ -49,6 +44,11 @@
             예시 10명
           </button>
         </div>
+
+        <button type="button" id="btn-open-sync" class="btn btn-ghost btn-xs sync-trigger-btn" title="관리자 설정 · 실시간 공유 DB · Discord 웹훅">
+          <span id="sync-status-dot" class="sync-dot offline"></span>
+          <span id="sync-status-label">DB</span>
+        </button>
       </div>
     </header>
 

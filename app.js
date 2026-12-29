@@ -4508,7 +4508,7 @@ function renderRoflPreview() {
           <div class="rofl-card-head">
             <div class="rofl-card-title">
               <span class="winner-pill ${item.winner === 'BLUE' ? 'blue' : 'red'}">${item.winner === 'BLUE' ? '🔵 BLUE 승리' : '🔴 RED 승리'}</span>
-              <input type="text" class="rofl-label-input" value="${escapeHtml(item.label)}" data-rofl-idx="${idx}" data-rofl-meta="label" style="width:190px;" />
+              <input type="text" class="rofl-label-input" value="${escapeHtml(item.label)}" data-rofl-idx="${idx}" data-rofl-meta="label" />
               <span class="rofl-card-meta">${escapeHtml(item.date)}${item.durationMin ? ` · ${item.durationMin}분` : ''}${item.gameVersion ? ` · v${escapeHtml(item.gameVersion.split('.').slice(0, 2).join('.'))}` : ''}</span>
             </div>
             <div class="rofl-card-actions">

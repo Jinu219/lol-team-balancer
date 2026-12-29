@@ -56,7 +56,6 @@ const STORAGE_KEYS = {
   RECORDS: 'lol_balancer_records_v1',
   TIER_PROFILES: 'lol_balancer_tier_profiles_v1',
   CLOUD_SYNC: 'lol_balancer_cloud_sync_v1',
-  THEME: 'lol_balancer_theme_v1',
 };
 
 const CHAMPIONS = Array.isArray(window.LOL_CHAMPIONS) ? window.LOL_CHAMPIONS : [];
@@ -143,7 +142,6 @@ const state = {
     preventRepeat: true,
     randomness: 30,
   },
-  theme: 'light', // 'light' | 'dark'
   cloud: {
     provider: 'none', // 'none' | 'firebase' | 'supabase'
     url: '',
@@ -254,7 +252,6 @@ const els = {
   historyBar: document.getElementById('history-bar'),
 
   btnFillSample: document.getElementById('btn-fill-sample'),
-  btnClearAll: document.getElementById('btn-clear-all'),
   btnOpenBulk: document.getElementById('btn-open-bulk'),
   btnApplyBulk: document.getElementById('btn-apply-bulk'),
   bulkTextarea: document.getElementById('bulk-textarea'),
@@ -293,7 +290,6 @@ const els = {
   btnSaveDiscord: document.getElementById('btn-save-discord'),
   btnTestDiscord: document.getElementById('btn-test-discord'),
 
-  btnThemeToggle: document.getElementById('btn-theme-toggle'),
   mainViewTabs: document.getElementById('main-view-tabs'),
   teamHeaderActions: document.getElementById('team-header-actions'),
   workspaceTeam: document.getElementById('workspace-team'),
@@ -314,7 +310,6 @@ const els = {
   btnRecordsExport: document.getElementById('btn-records-export'),
   btnRecordsImport: document.getElementById('btn-records-import'),
   inputRecordsImport: document.getElementById('input-records-import'),
-  btnRecordsClear: document.getElementById('btn-records-clear'),
   roflDropzone: document.getElementById('rofl-dropzone'),
   inputRoflFiles: document.getElementById('input-rofl-files'),
   btnRoflBrowse: document.getElementById('btn-rofl-browse'),
@@ -348,7 +343,6 @@ const els = {
   btnFearlessSyncNames: document.getElementById('btn-fearless-sync-names'),
   btnFearlessCopy: document.getElementById('btn-fearless-copy'),
   btnDiscordFearless: document.getElementById('btn-discord-fearless'),
-  btnFearlessReset: document.getElementById('btn-fearless-reset'),
   fearlessGameTabs: document.getElementById('fearless-game-tabs'),
   fearlessExcludedPill: document.getElementById('fearless-excluded-pill'),
   fearlessAvailablePill: document.getElementById('fearless-available-pill'),
@@ -416,15 +410,6 @@ function shuffled(arr) {
   return copy;
 }
 
-function applyTheme(theme = state.theme) {
-  const isDark = theme === 'dark';
-  state.theme = isDark ? 'dark' : 'light';
-  document.body.classList.toggle('theme-dark', isDark);
-  if (els.btnThemeToggle) {
-    els.btnThemeToggle.textContent = isDark ? '라이트' : '다크';
-  }
-}
-
 let cloudPushTimer = null;
 let cloudPullTimer = null;
 
@@ -440,7 +425,6 @@ function saveState({ skipCloud = false } = {}) {
     );
     localStorage.setItem(STORAGE_KEYS.RECORDS, JSON.stringify(state.records));
     localStorage.setItem(STORAGE_KEYS.TIER_PROFILES, JSON.stringify(state.tierProfiles));
-    localStorage.setItem(STORAGE_KEYS.THEME, state.theme);
     localStorage.setItem(
       STORAGE_KEYS.CLOUD_SYNC,
       JSON.stringify({
@@ -666,11 +650,7 @@ function loadState() {
     const rec = localStorage.getItem(STORAGE_KEYS.RECORDS);
     const tp = localStorage.getItem(STORAGE_KEYS.TIER_PROFILES);
     const cs = localStorage.getItem(STORAGE_KEYS.CLOUD_SYNC);
-    const th = localStorage.getItem(STORAGE_KEYS.THEME);
 
-    if (th === 'dark' || th === 'light') {
-      state.theme = th;
-    }
     if (p) {
       const parsedPlayers = JSON.parse(p);
       if (Array.isArray(parsedPlayers)) state.players = parsedPlayers.map(migratePlayerTierObj);
@@ -715,7 +695,6 @@ function loadState() {
   } catch (_) {
     // Ignore parse errors
   }
-  applyTheme(state.theme);
 }
 
 function getActivePlayers() {
@@ -2661,13 +2640,6 @@ function bindEvents() {
     });
   }
 
-  if (els.btnThemeToggle) {
-    els.btnThemeToggle.addEventListener('click', () => {
-      applyTheme(state.theme === 'dark' ? 'light' : 'dark');
-      saveState({ skipCloud: true });
-    });
-  }
-
   if (els.btnShareMatchLink) {
     els.btnShareMatchLink.addEventListener('click', copyShareSnapshotLink);
   }
@@ -2868,19 +2840,6 @@ function bindEvents() {
 
   // Header buttons
   els.btnFillSample.addEventListener('click', fillSamplePlayers);
-
-  els.btnClearAll.addEventListener('click', () => {
-    if (state.players.length === 0) return;
-    state.players = [];
-    state.pairs = [];
-    state.currentMatch = null;
-    state.history = [];
-    state.selectedSlot = null;
-    state.pairingSourceId = null;
-    saveState();
-    renderAll();
-    showToast('참가자 명단을 초기화했습니다.');
-  });
 
   // Modals open/close
   document.querySelectorAll('[data-close]').forEach((btn) => {
@@ -3347,16 +3306,6 @@ function bindEvents() {
       renderRightTabs();
       renderFearless();
     }
-  });
-
-  els.btnFearlessReset.addEventListener('click', () => {
-    state.fearless.games = Array.from({ length: state.fearless.totalGames }, createEmptyFearlessGame);
-    state.fearless.currentGameIdx = 0;
-    state.fearless.selectedSlot = { team: 'blue', laneIdx: 0 };
-    saveState();
-    renderRightTabs();
-    renderFearless();
-    showToast('하드 피어리스 시리즈 기록을 초기화했습니다.');
   });
 
   els.btnFearlessCopy.addEventListener('click', async () => {
@@ -6078,17 +6027,6 @@ function bindRecordsEvents() {
       showToast('파일을 읽는 중 오류가 발생했습니다.', 'error');
     }
   });
-
-  els.btnRecordsClear.addEventListener('click', () => {
-    if (state.records.length === 0) return;
-    if (!window.confirm(`저장된 내전 전적 ${state.records.length}경기를 모두 삭제할까요?`)) return;
-    state.records = [];
-    state.recordsUI.selectedPlayer = null;
-    saveState();
-    renderRightTabs();
-    renderRecords();
-    showToast('모든 내전 전적을 초기화했습니다.');
-  });
 }
 
 // =========================================================
@@ -6100,7 +6038,7 @@ function renderSyncStatusUI() {
   const c = state.cloud;
   els.syncStatusDot.className = 'sync-dot';
   if (c.provider === 'none' || !c.url) {
-    els.syncStatusLabel.textContent = '로컬 모드';
+    els.syncStatusLabel.textContent = '공유 · DB';
     return;
   }
   const provName = c.provider === 'firebase' ? 'Firebase' : 'Supabase';
@@ -6153,7 +6091,7 @@ function renderSyncModal() {
   }
 
   if (els.syncModalStatePill) {
-    if (isNone) els.syncModalStatePill.textContent = '로컬 저장 모드';
+    if (isNone) els.syncModalStatePill.textContent = '미연결';
     else if (c.status === 'connected') {
       const t = c.lastSyncAt ? new Date(c.lastSyncAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
       els.syncModalStatePill.textContent = `연결됨${t ? ` (${t})` : ''}`;

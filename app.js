@@ -251,7 +251,6 @@ const els = {
   swapHint: document.getElementById('swap-hint'),
   historyBar: document.getElementById('history-bar'),
 
-  btnFillSample: document.getElementById('btn-fill-sample'),
   btnOpenBulk: document.getElementById('btn-open-bulk'),
   btnApplyBulk: document.getElementById('btn-apply-bulk'),
   bulkTextarea: document.getElementById('bulk-textarea'),
@@ -840,45 +839,6 @@ function addPlayer({
   };
   state.players.push(newPlayer);
   return newPlayer;
-}
-
-function fillSamplePlayers() {
-  const samples = [
-    { name: '김탑신', tier: 'TIER_1', mmr: 1500, roles: ['TOP'] },
-    { name: '한칼챔', tier: 'TIER_1', mmr: 1470, roles: ['TOP', 'MID'] },
-    { name: '박정글', tier: 'TIER_2', mmr: 1320, roles: ['JGL'] },
-    { name: '강갱킹', tier: 'TIER_2', mmr: 1290, roles: ['JGL', 'SUP'] },
-    { name: '이미드', tier: 'TIER_1', mmr: 1520, roles: ['MID'] },
-    { name: '송올라운더', tier: 'TIER_2', mmr: 1300, roles: [] },
-    { name: '최원딜', tier: 'TIER_3', mmr: 1120, roles: ['ADC'] },
-    { name: '오사거리', tier: 'TIER_3', mmr: 1100, roles: ['ADC', 'MID'] },
-    { name: '정서폿', tier: 'TIER_4', mmr: 930, roles: ['SUP'] },
-    { name: '오승민', tier: 'TIER_4', mmr: 900, roles: ['SUP'] },
-  ];
-
-  state.players = samples.map((s) => ({
-    id: uid('p_'),
-    ...s,
-    fixTeam: 'NONE',
-    fixLane: 'NONE',
-    active: true,
-  }));
-
-  // Pair up 5 natural 1v1 맞밸 matchups
-  state.pairs = [
-    { id: uid('pair_'), a: state.players[0].id, b: state.players[1].id },
-    { id: uid('pair_'), a: state.players[2].id, b: state.players[3].id },
-    { id: uid('pair_'), a: state.players[4].id, b: state.players[5].id },
-    { id: uid('pair_'), a: state.players[6].id, b: state.players[7].id },
-    { id: uid('pair_'), a: state.players[8].id, b: state.players[9].id },
-  ];
-
-  state.currentMatch = null;
-  state.selectedSlot = null;
-  state.pairingSourceId = null;
-  saveState();
-  renderAll();
-  showToast('예시 10명과 맞밸 페어 5쌍을 채웠습니다.', 'success');
 }
 
 // =========================================================
@@ -2837,9 +2797,6 @@ function bindEvents() {
     state.selectedSlot = null;
     renderArena();
   });
-
-  // Header buttons
-  els.btnFillSample.addEventListener('click', fillSamplePlayers);
 
   // Modals open/close
   document.querySelectorAll('[data-close]').forEach((btn) => {

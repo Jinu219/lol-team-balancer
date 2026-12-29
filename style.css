@@ -1416,7 +1416,7 @@ input[type="range"] {
 /* Roster Add Form & List */
 .roster-add-form {
   display: grid;
-  grid-template-columns: 110px 1fr 1fr 96px 124px auto auto;
+  grid-template-columns: 120px 1fr 100px 128px auto auto;
   gap: 6px;
   align-items: center;
   padding: 10px;
@@ -1442,12 +1442,6 @@ input[type="range"] {
   color: var(--accent);
   background: var(--accent-bg);
   border: 1px solid var(--accent-border);
-}
-
-.roster-alias-note {
-  margin-top: 2px;
-  font-size: 11px;
-  color: var(--text-muted);
 }
 
 .rec-lol-nick {

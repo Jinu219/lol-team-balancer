@@ -269,7 +269,6 @@ const els = {
   rosterAddForm: document.getElementById('roster-add-form'),
   rosterInputName: document.getElementById('roster-input-name'),
   rosterInputRiot: document.getElementById('roster-input-riot'),
-  rosterInputAliases: document.getElementById('roster-input-aliases'),
   rosterInputTier: document.getElementById('roster-input-tier'),
   rosterInputSig: document.getElementById('roster-input-sig'),
   rosterInputExempt: document.getElementById('roster-input-exempt'),
@@ -2076,9 +2075,6 @@ function renderRosterModal() {
       const riotBadge = m.riotId
         ? `<span class="roster-nick-pill">${escapeHtml(m.riotId)}</span>`
         : '';
-      const aliasStr = Array.isArray(m.aliases) && m.aliases.length
-        ? `<div class="roster-alias-note">이전/별칭: ${m.aliases.map((a) => escapeHtml(a)).join(', ')}</div>`
-        : '';
       const sigRule = m.signatureChampId
         ? { champId: m.signatureChampId, exempt: m.fearlessExempt !== false }
         : getPlayerSignatureRule(m.name);
@@ -2096,7 +2092,6 @@ function renderRosterModal() {
           <div class="roster-info">
             <div class="roster-name">${escapeHtml(m.name)} ${riotBadge}</div>
             <div class="roster-meta">${metaStr}</div>
-            ${aliasStr}
             ${sigHtml}
           </div>
           <div class="roster-card-actions">
@@ -3042,7 +3037,6 @@ function bindEvents() {
         return;
       }
       const riotIdVal = (els.rosterInputRiot?.value || '').trim();
-      const aliasesVal = parseAliasesList(els.rosterInputAliases?.value || '');
       const tierId = els.rosterInputTier?.value || 'TIER_2';
       const tierObj = TIER_MAP[tierId] || TIER_MAP['TIER_2'];
       const sigId = els.rosterInputSig?.value || '';
@@ -3053,14 +3047,20 @@ function bindEvents() {
         getRosterMemberByName(cleanName);
 
       if (target) {
+        const preservedAliases = Array.isArray(target.aliases) ? [...target.aliases] : [];
         const prevName = target.name.trim();
         if (prevName && normalizeNameKey(prevName) !== normalizeNameKey(cleanName)) {
-          aliasesVal.push(prevName);
+          preservedAliases.push(prevName);
+        }
+        const prevGameName = String(target.riotId || '').split('#')[0].trim();
+        const nextGameName = riotIdVal.split('#')[0].trim();
+        if (prevGameName && normalizeNameKey(prevGameName) !== normalizeNameKey(nextGameName)) {
+          preservedAliases.push(prevGameName);
         }
         target.name = cleanName;
         target.realName = cleanName;
         target.riotId = riotIdVal;
-        target.aliases = parseAliasesList(aliasesVal);
+        target.aliases = parseAliasesList(preservedAliases);
         target.tier = tierObj.id;
         target.mmr = tierObj.mmr;
         target.signatureChampId = sigId;
@@ -3072,7 +3072,7 @@ function bindEvents() {
           name: cleanName,
           realName: cleanName,
           riotId: riotIdVal,
-          aliases: aliasesVal,
+          aliases: [],
           tier: tierObj.id,
           mmr: tierObj.mmr,
           roles: [],
@@ -3097,7 +3097,6 @@ function bindEvents() {
       editingRosterId = null;
       if (els.rosterInputName) els.rosterInputName.value = '';
       if (els.rosterInputRiot) els.rosterInputRiot.value = '';
-      if (els.rosterInputAliases) els.rosterInputAliases.value = '';
       if (els.rosterInputSig) els.rosterInputSig.value = '';
       if (els.rosterInputExempt) els.rosterInputExempt.checked = true;
       saveState();
@@ -3161,7 +3160,6 @@ function bindEvents() {
       editingRosterId = member.id;
       if (els.rosterInputName) els.rosterInputName.value = member.name;
       if (els.rosterInputRiot) els.rosterInputRiot.value = member.riotId || '';
-      if (els.rosterInputAliases) els.rosterInputAliases.value = Array.isArray(member.aliases) ? member.aliases.join(', ') : '';
       if (els.rosterInputTier) els.rosterInputTier.value = member.tier || 'TIER_2';
       if (els.rosterInputSig) els.rosterInputSig.value = member.signatureChampId || '';
       if (els.rosterInputExempt) els.rosterInputExempt.checked = member.fearlessExempt !== false;
@@ -4843,7 +4841,7 @@ function renderRecordsOverview(summary) {
           const nickHint = getPlayerNickHint(p.name);
           const rosterMember = getRosterMemberByName(p.name);
           const nickTitle = rosterMember?.riotId
-            ? `${p.name} (롤: ${rosterMember.riotId}${rosterMember.aliases?.length ? ` / 이전: ${rosterMember.aliases.join(', ')}` : ''})`
+            ? `${p.name} (${rosterMember.riotId})`
             : '클릭해서 개인 상세 분석 · 티어 수동 보정';
 
           return `

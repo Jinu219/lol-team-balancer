@@ -268,6 +268,8 @@ const els = {
   rosterCountBadge: document.getElementById('roster-count-badge'),
   rosterAddForm: document.getElementById('roster-add-form'),
   rosterInputName: document.getElementById('roster-input-name'),
+  rosterInputRiot: document.getElementById('roster-input-riot'),
+  rosterInputAliases: document.getElementById('roster-input-aliases'),
   rosterInputTier: document.getElementById('roster-input-tier'),
   rosterInputSig: document.getElementById('roster-input-sig'),
   rosterInputExempt: document.getElementById('roster-input-exempt'),
@@ -589,6 +591,56 @@ function normalizeFearlessState(raw, { keepView = false } = {}) {
   return state.fearless;
 }
 
+function normalizeNameKey(raw) {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '');
+}
+
+function parseAliasesList(raw) {
+  const arr = Array.isArray(raw)
+    ? raw
+    : String(raw || '')
+        .split(/[,/]+/)
+        .map((s) => s.trim());
+  const seen = new Set();
+  const out = [];
+  for (const item of arr) {
+    const clean = String(item || '').trim();
+    const key = normalizeNameKey(clean);
+    if (!clean || !key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  return out;
+}
+
+function getRosterIdentityKeys(member) {
+  if (!member || typeof member !== 'object') return [];
+  const rawValues = [];
+  if (member.name) rawValues.push(member.name);
+  if (member.realName) rawValues.push(member.realName);
+  if (member.riotId) {
+    rawValues.push(member.riotId);
+    const gameName = String(member.riotId).split('#')[0].trim();
+    if (gameName) rawValues.push(gameName);
+  }
+  if (Array.isArray(member.aliases)) {
+    rawValues.push(...member.aliases);
+  }
+  const seen = new Set();
+  const keys = [];
+  for (const val of rawValues) {
+    const k = normalizeNameKey(val);
+    if (k && !seen.has(k)) {
+      seen.add(k);
+      keys.push(k);
+    }
+  }
+  return keys;
+}
+
 function migratePlayerTierObj(item) {
   if (!item || typeof item !== 'object') return item;
   const isLegacyTier = item.tier && !TIER_MAP[item.tier];
@@ -609,6 +661,9 @@ function migratePlayerTierObj(item) {
     typeof item.signatureChampId === 'string' && CHAMPION_MAP[item.signatureChampId]
       ? item.signatureChampId
       : '';
+  const riotId = typeof item.riotId === 'string' ? item.riotId.trim() : '';
+  const realName = typeof item.realName === 'string' ? item.realName.trim() : '';
+  const aliases = parseAliasesList(item.aliases);
   return {
     ...item,
     tier: nextTier,
@@ -616,13 +671,40 @@ function migratePlayerTierObj(item) {
     laneTiers: cleanLaneTiers,
     signatureChampId,
     fearlessExempt: item.fearlessExempt !== false,
+    ...(riotId ? { riotId } : {}),
+    ...(realName ? { realName } : {}),
+    ...(aliases.length ? { aliases } : {}),
   };
 }
 
 function getRosterMemberByName(name) {
   const clean = String(name || '').trim();
   if (!clean) return null;
-  return state.roster.find((m) => m.name.trim() === clean) || null;
+  const exact = state.roster.find((m) => m.name.trim() === clean);
+  if (exact) return exact;
+  const targetKey = normalizeNameKey(clean);
+  const targetGameKey = normalizeNameKey(clean.split('#')[0]);
+  return (
+    state.roster.find((m) => {
+      const keys = getRosterIdentityKeys(m);
+      return keys.includes(targetKey) || (targetGameKey && keys.includes(targetGameKey));
+    }) || null
+  );
+}
+
+function resolveCanonicalPlayerName(rawName) {
+  const clean = String(rawName || '').trim();
+  if (!clean) return '';
+  const member = getRosterMemberByName(clean);
+  return member ? member.name.trim() : clean;
+}
+
+function getPlayerNickHint(name) {
+  const member = getRosterMemberByName(name);
+  if (!member?.riotId) return '';
+  const gameNick = String(member.riotId).split('#')[0].trim();
+  if (!gameNick || normalizeNameKey(gameNick) === normalizeNameKey(member.name)) return '';
+  return gameNick;
 }
 
 function getPlayerSignatureRule(name) {
@@ -635,7 +717,8 @@ function getPlayerSignatureRule(name) {
       exempt: member.fearlessExempt !== false,
     };
   }
-  if (clean === '오승민' && CHAMPION_MAP.Nautilus) {
+  const key = normalizeNameKey(clean);
+  if ((key === '오승민' || key === '큰나무아래') && CHAMPION_MAP.Nautilus) {
     return { champId: 'Nautilus', exempt: true };
   }
   return null;
@@ -857,14 +940,22 @@ function addPlayer({
   fixLane = 'NONE',
   active = true,
 }) {
-  const cleanName = name.trim();
-  if (!cleanName) return null;
+  const rawClean = name.trim();
+  if (!rawClean) return null;
 
-  const rosterMember = getRosterMemberByName(cleanName);
-  const mappedTier = mapLegacyTierToInhouse(tier, mmr);
+  const rosterMember = getRosterMemberByName(rawClean);
+  const cleanName = rosterMember ? rosterMember.name.trim() : rawClean;
+  const effectiveTierInput = tier === 'TIER_2' && mmr === undefined && rosterMember?.tier ? rosterMember.tier : tier;
+  const effectiveMmrInput = mmr === undefined && rosterMember?.mmr ? rosterMember.mmr : mmr;
+  const mappedTier = mapLegacyTierToInhouse(effectiveTierInput, effectiveMmrInput);
   const tierObj = TIER_MAP[mappedTier] || TIER_MAP['UNRANKED'];
-  const finalMmr = Number.isFinite(Number(mmr)) && Number(mmr) > 0 ? Math.round(Number(mmr)) : tierObj.mmr;
+  const finalMmr = Number.isFinite(Number(effectiveMmrInput)) && Number(effectiveMmrInput) > 0 ? Math.round(Number(effectiveMmrInput)) : tierObj.mmr;
   const mergedLaneTiers = { ...(rosterMember?.laneTiers || {}), ...(laneTiers || {}) };
+  const resolvedRoles = Array.isArray(roles) && roles.length > 0
+    ? roles.filter((r) => LANE_MAP[r])
+    : Array.isArray(rosterMember?.roles)
+      ? rosterMember.roles.filter((r) => LANE_MAP[r])
+      : [];
 
   const newPlayer = {
     id: uid('p_'),
@@ -872,7 +963,7 @@ function addPlayer({
     tier: tierObj.id,
     mmr: finalMmr,
     laneTiers: mergedLaneTiers,
-    roles: Array.isArray(roles) ? roles.filter((r) => LANE_MAP[r]) : [],
+    roles: resolvedRoles,
     fixTeam,
     fixLane,
     active,
@@ -891,7 +982,7 @@ function parseBulkLine(line) {
   const tokens = raw.replace(/[,|·]/g, ' ').split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return null;
 
-  let tier = 'TIER_2';
+  let tier = null;
   let mmr = null;
   const roles = [];
   const nameTokens = [];
@@ -955,10 +1046,14 @@ function parseBulkLine(line) {
   const name = nameTokens.join(' ').trim();
   if (!name) return null;
 
+  const rosterMember = getRosterMemberByName(name);
+  const resolvedTier = tier || rosterMember?.tier || 'TIER_2';
+  const resolvedMmr = mmr ?? (tier ? TIER_MAP[resolvedTier]?.mmr : rosterMember?.mmr) ?? TIER_MAP[resolvedTier].mmr;
+
   return {
-    name,
-    tier,
-    mmr: mmr ?? TIER_MAP[tier].mmr,
+    name: rosterMember ? rosterMember.name.trim() : name,
+    tier: resolvedTier,
+    mmr: resolvedMmr,
     roles,
   };
 }
@@ -1719,12 +1814,18 @@ function renderPlayerList() {
         pairBtnTitle = `${partner.name}님과 맞밸 중 (클릭하면 해제)`;
       }
 
+      const nickHint = getPlayerNickHint(p.name);
+      const nickPillHtml = nickHint
+        ? `<span class="roster-nick-pill" title="롤 닉네임: ${escapeHtml(getRosterMemberByName(p.name)?.riotId || nickHint)}">${escapeHtml(nickHint)}</span>`
+        : '';
+
       return `
         <div class="player-item ${isFixed ? 'is-fixed' : ''} ${isBench ? 'is-bench' : ''} ${isPairingSource ? 'is-pairing-source' : ''} ${isPairingTarget ? 'is-pairing-target' : ''}" data-id="${p.id}">
           <div class="player-top-row">
             <input type="checkbox" title="이번 게임 참가 여부" data-action="toggle-active" data-id="${p.id}" ${!isBench ? 'checked' : ''} />
             <span class="player-index">${idx + 1}</span>
             <input type="text" class="player-name-input" data-action="edit-name" data-id="${p.id}" value="${escapeHtml(p.name)}" maxlength="20" />
+            ${nickPillHtml}
             ${sigBadge}
             <select class="player-tier-select tier-only" data-action="edit-tier" data-id="${p.id}">${tierOptions}</select>
             <input type="number" class="player-mmr-input tier-only" data-action="edit-mmr" data-id="${p.id}" value="${p.mmr}" min="0" max="5000" step="25" />
@@ -1823,7 +1924,7 @@ function renderArena() {
   // Board rows
   const renderCard = (player, teamKey, laneIdx) => {
     const lane = LANES[laneIdx];
-    const cleanName = String(player.name || '').trim();
+    const cleanName = resolveCanonicalPlayerName(player.name);
     const profLaneTier = state.settings.useLaneTiers
       ? state.tierProfiles[cleanName]?.laneTiers?.[lane.id] ||
         player.laneTiers?.[lane.id] ||
@@ -1852,6 +1953,8 @@ function renderArena() {
     const prefStr = player.roles && player.roles.length > 0
       ? `선호: ${player.roles.map((r) => LANE_MAP[r].short).join('/')}`
       : '선호: 무관';
+    const nickHint = getPlayerNickHint(cleanName);
+    const riotFull = getRosterMemberByName(cleanName)?.riotId || '';
 
     return `
       <div class="slot-card ${teamKey} ${isSelected ? 'selected' : ''} ${isFixedExact || isFixedPartial ? 'fixed' : ''}"
@@ -1859,7 +1962,7 @@ function renderArena() {
         <div class="slot-top">
           <div class="slot-name-wrap">
             ${hideTier ? '' : `<span class="tier-tag ${tierObj.badgeClass || ''}">${tierObj.short}</span>`}
-            <span class="slot-name" title="${escapeHtml(player.name)}">${escapeHtml(player.name)}</span>
+            <span class="slot-name" title="${escapeHtml(riotFull ? `${cleanName} (${riotFull})` : player.name)}">${escapeHtml(cleanName)}${nickHint ? `<span class="rec-lol-nick">(${escapeHtml(nickHint)})</span>` : ''}</span>
           </div>
           <button type="button"
                   class="pin-btn ${isFixedExact ? 'pinned' : ''}"
@@ -1961,13 +2064,21 @@ function renderRosterModal() {
     return;
   }
 
-  const currentNames = new Set(state.players.map((p) => p.name.trim()));
+  const currentKeys = new Set(
+    state.players.map((p) => normalizeNameKey(resolveCanonicalPlayerName(p.name)))
+  );
   els.rosterList.innerHTML = state.roster
     .map((m) => {
-      const inLobby = currentNames.has(m.name.trim());
+      const inLobby = currentKeys.has(normalizeNameKey(m.name));
       const tierObj = TIER_MAP[m.tier] || TIER_MAP['UNRANKED'];
       const roleStr = m.roles?.length ? m.roles.map((r) => LANE_MAP[r].short).join('/') : '무관';
       const metaStr = isNoTierMode() ? roleStr : `${tierObj.label} · ${m.mmr}점 · ${roleStr}`;
+      const riotBadge = m.riotId
+        ? `<span class="roster-nick-pill">${escapeHtml(m.riotId)}</span>`
+        : '';
+      const aliasStr = Array.isArray(m.aliases) && m.aliases.length
+        ? `<div class="roster-alias-note">이전/별칭: ${m.aliases.map((a) => escapeHtml(a)).join(', ')}</div>`
+        : '';
       const sigRule = m.signatureChampId
         ? { champId: m.signatureChampId, exempt: m.fearlessExempt !== false }
         : getPlayerSignatureRule(m.name);
@@ -1983,8 +2094,9 @@ function renderRosterModal() {
       return `
         <div class="roster-card ${inLobby ? 'in-lobby' : ''}">
           <div class="roster-info">
-            <div class="roster-name">${escapeHtml(m.name)}</div>
+            <div class="roster-name">${escapeHtml(m.name)} ${riotBadge}</div>
             <div class="roster-meta">${metaStr}</div>
+            ${aliasStr}
             ${sigHtml}
           </div>
           <div class="roster-card-actions">
@@ -2123,9 +2235,9 @@ function syncPlayersWithRecordTiers({ silent = false } = {}) {
   let updatedCount = 0;
 
   const applyProfileOrSummary = (target) => {
-    const cleanName = target.name.trim();
+    const cleanName = resolveCanonicalPlayerName(target.name);
     const recPlayer = summary.playerByName.get(cleanName);
-    const prof = state.tierProfiles[cleanName];
+    const prof = state.tierProfiles[cleanName] || state.tierProfiles[target.name.trim()];
     if (!recPlayer && !prof) return false;
 
     if (recPlayer) {
@@ -2926,9 +3038,11 @@ function bindEvents() {
       e.preventDefault();
       const cleanName = (els.rosterInputName?.value || '').trim();
       if (!cleanName) {
-        showToast('소환사명을 입력해주세요.', 'error');
+        showToast('이름 또는 소환사명을 입력해주세요.', 'error');
         return;
       }
+      const riotIdVal = (els.rosterInputRiot?.value || '').trim();
+      const aliasesVal = parseAliasesList(els.rosterInputAliases?.value || '');
       const tierId = els.rosterInputTier?.value || 'TIER_2';
       const tierObj = TIER_MAP[tierId] || TIER_MAP['TIER_2'];
       const sigId = els.rosterInputSig?.value || '';
@@ -2936,10 +3050,17 @@ function bindEvents() {
 
       let target =
         (editingRosterId && state.roster.find((r) => r.id === editingRosterId)) ||
-        state.roster.find((r) => r.name.trim() === cleanName);
+        getRosterMemberByName(cleanName);
 
       if (target) {
+        const prevName = target.name.trim();
+        if (prevName && normalizeNameKey(prevName) !== normalizeNameKey(cleanName)) {
+          aliasesVal.push(prevName);
+        }
         target.name = cleanName;
+        target.realName = cleanName;
+        target.riotId = riotIdVal;
+        target.aliases = parseAliasesList(aliasesVal);
         target.tier = tierObj.id;
         target.mmr = tierObj.mmr;
         target.signatureChampId = sigId;
@@ -2949,6 +3070,9 @@ function bindEvents() {
         state.roster.push({
           id: uid('r_'),
           name: cleanName,
+          realName: cleanName,
+          riotId: riotIdVal,
+          aliases: aliasesVal,
           tier: tierObj.id,
           mmr: tierObj.mmr,
           roles: [],
@@ -2959,15 +3083,21 @@ function bindEvents() {
         showToast(`${cleanName} 멤버를 멤버 풀에 추가했습니다.`, 'success');
       }
 
-      // Sync active lobby player if present
-      const lobbyPlayer = state.players.find((p) => p.name.trim() === cleanName);
-      if (lobbyPlayer) {
-        lobbyPlayer.tier = tierObj.id;
-        lobbyPlayer.mmr = tierObj.mmr;
-      }
+      // Sync active lobby player if present (including previous nickname/alias)
+      const cleanKey = normalizeNameKey(cleanName);
+      const targetKeys = new Set(target ? getRosterIdentityKeys(target) : [cleanKey]);
+      state.players.forEach((p) => {
+        if (targetKeys.has(normalizeNameKey(p.name))) {
+          p.name = cleanName;
+          p.tier = tierObj.id;
+          p.mmr = tierObj.mmr;
+        }
+      });
 
       editingRosterId = null;
       if (els.rosterInputName) els.rosterInputName.value = '';
+      if (els.rosterInputRiot) els.rosterInputRiot.value = '';
+      if (els.rosterInputAliases) els.rosterInputAliases.value = '';
       if (els.rosterInputSig) els.rosterInputSig.value = '';
       if (els.rosterInputExempt) els.rosterInputExempt.checked = true;
       saveState();
@@ -2984,7 +3114,7 @@ function bindEvents() {
     let added = 0;
     let updated = 0;
     state.players.forEach((p) => {
-      const existing = state.roster.find((r) => r.name.trim() === p.name.trim());
+      const existing = getRosterMemberByName(p.name);
       if (existing) {
         existing.tier = p.tier;
         existing.mmr = p.mmr;
@@ -2995,6 +3125,9 @@ function bindEvents() {
         state.roster.push({
           id: uid('r_'),
           name: p.name.trim(),
+          realName: p.name.trim(),
+          riotId: '',
+          aliases: [],
           tier: p.tier,
           mmr: p.mmr,
           roles: [...p.roles],
@@ -3027,6 +3160,8 @@ function bindEvents() {
     if (action === 'edit') {
       editingRosterId = member.id;
       if (els.rosterInputName) els.rosterInputName.value = member.name;
+      if (els.rosterInputRiot) els.rosterInputRiot.value = member.riotId || '';
+      if (els.rosterInputAliases) els.rosterInputAliases.value = Array.isArray(member.aliases) ? member.aliases.join(', ') : '';
       if (els.rosterInputTier) els.rosterInputTier.value = member.tier || 'TIER_2';
       if (els.rosterInputSig) els.rosterInputSig.value = member.signatureChampId || '';
       if (els.rosterInputExempt) els.rosterInputExempt.checked = member.fearlessExempt !== false;
@@ -3041,7 +3176,8 @@ function bindEvents() {
       renderAll();
       renderRosterModal();
     } else if (action === 'toggle') {
-      const existingIdx = state.players.findIndex((p) => p.name.trim() === member.name.trim());
+      const memberKeys = new Set(getRosterIdentityKeys(member));
+      const existingIdx = state.players.findIndex((p) => memberKeys.has(normalizeNameKey(p.name)));
       if (existingIdx !== -1) {
         const removed = state.players[existingIdx];
         state.players.splice(existingIdx, 1);
@@ -3760,7 +3896,7 @@ function buildAnalyticsSummary() {
     const processSide = (sideKey, isWinner, teamTotals) => {
       const teamArr = rec[sideKey];
       teamArr.forEach((entry, laneIdx) => {
-        const name = entry.name?.trim();
+        const name = resolveCanonicalPlayerName(entry.name);
         if (!name) return;
         const ps = ensurePlayer(name);
         ps.games++;
@@ -3868,10 +4004,10 @@ function buildAnalyticsSummary() {
 
       // Ally duo chemistry within same team
       for (let i = 0; i < 5; i++) {
-        const n1 = teamArr[i].name?.trim();
+        const n1 = resolveCanonicalPlayerName(teamArr[i].name);
         if (!n1) continue;
         for (let j = i + 1; j < 5; j++) {
-          const n2 = teamArr[j].name?.trim();
+          const n2 = resolveCanonicalPlayerName(teamArr[j].name);
           if (!n2 || n1 === n2) continue;
           const [a, b] = n1 < n2 ? [n1, n2] : [n2, n1];
           const key = `${a}||${b}`;
@@ -3888,10 +4024,10 @@ function buildAnalyticsSummary() {
 
     // Opponent head-to-head matchups
     for (let bi = 0; bi < 5; bi++) {
-      const bName = rec.blue[bi].name?.trim();
+      const bName = resolveCanonicalPlayerName(rec.blue[bi].name);
       if (!bName) continue;
       for (let ri = 0; ri < 5; ri++) {
-        const rName = rec.red[ri].name?.trim();
+        const rName = resolveCanonicalPlayerName(rec.red[ri].name);
         if (!rName || bName === rName) continue;
         const [a, b] = bName < rName ? [bName, rName] : [rName, bName];
         const key = `${a}||${b}`;
@@ -4169,13 +4305,14 @@ async function parseRoflFile(file) {
         };
       }
       const rawName = String(p.RIOT_ID_GAME_NAME || p.NAME || p.SUMMONER_NAME || '').trim();
+      const canonicalReplayName = rawName ? resolveCanonicalPlayerName(rawName) : '';
       const csTotal =
         (Number(p.MINIONS_KILLED) || 0) + (Number(p.NEUTRAL_MINIONS_KILLED) || 0);
       const ccRaw = p.TIME_CCING_OTHERS ?? p.TOTAL_TIME_CROWD_CONTROL_DEALT;
       const ctrlWardsRaw = p.VISION_WARDS_BOUGHT_IN_GAME ?? p.WARD_PLACED_DETECTOR;
       const items = [0, 1, 2, 3, 4, 5, 6].map((slot) => Number(p[`ITEM${slot}`]) || 0);
       return {
-        name: rawName || fallbackNames[idx] || '',
+        name: canonicalReplayName || fallbackNames[idx] || '',
         champId: resolveChampionId(p.SKIN),
         level: Number(p.LEVEL) || null,
         kills: Number(p.CHAMPIONS_KILLED) || 0,
@@ -4391,11 +4528,20 @@ function renderRoflPreview() {
 
 function getAllKnownPlayerNames() {
   const names = new Set();
-  state.players.forEach((p) => p.name && names.add(p.name.trim()));
   state.roster.forEach((r) => r.name && names.add(r.name.trim()));
+  state.players.forEach((p) => {
+    const c = resolveCanonicalPlayerName(p.name);
+    if (c) names.add(c);
+  });
   state.records.forEach((rec) => {
-    rec.blue.forEach((p) => p.name && names.add(p.name.trim()));
-    rec.red.forEach((p) => p.name && names.add(p.name.trim()));
+    rec.blue.forEach((p) => {
+      const c = resolveCanonicalPlayerName(p.name);
+      if (c) names.add(c);
+    });
+    rec.red.forEach((p) => {
+      const c = resolveCanonicalPlayerName(p.name);
+      if (c) names.add(c);
+    });
   });
   return [...names].sort((a, b) => a.localeCompare(b, 'ko'));
 }
@@ -4651,7 +4797,13 @@ function renderRecordsOverview(summary) {
   const minGames = ui.minGamesFilter;
   let rows = summary.players.filter((p) => {
     if (p.games < minGames) return false;
-    if (query && !p.name.toLowerCase().includes(query)) return false;
+    if (query) {
+      const m = getRosterMemberByName(p.name);
+      const hay = [p.name, m?.riotId || '', ...(Array.isArray(m?.aliases) ? m.aliases : [])]
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
     return true;
   });
 
@@ -4688,12 +4840,17 @@ function renderRecordsOverview(summary) {
               ? `<span class="recent-form-chip ${recentClass}" title="최근 ${p.recentGames}경기 ${p.recentWins}승">${p.recentWins}/${p.recentGames} (${Math.round(p.recentWinRate)}%)</span>`
               : '-';
           const isSelected = ui.selectedPlayer === p.name;
+          const nickHint = getPlayerNickHint(p.name);
+          const rosterMember = getRosterMemberByName(p.name);
+          const nickTitle = rosterMember?.riotId
+            ? `${p.name} (롤: ${rosterMember.riotId}${rosterMember.aliases?.length ? ` / 이전: ${rosterMember.aliases.join(', ')}` : ''})`
+            : '클릭해서 개인 상세 분석 · 티어 수동 보정';
 
           return `
             <tr class="${isSelected ? 'selected-row' : ''}">
               <td>
-                <button type="button" class="player-name-btn" data-select-player="${escapeHtml(p.name)}" title="클릭해서 개인 상세 분석 · 티어 수동 보정">
-                  ${escapeHtml(p.name)}
+                <button type="button" class="player-name-btn" data-select-player="${escapeHtml(p.name)}" title="${escapeHtml(nickTitle)}">
+                  ${escapeHtml(p.name)}${nickHint ? `<span class="rec-lol-nick">${escapeHtml(nickHint)}</span>` : ''}
                 </button>
               </td>
               <td class="num">${p.games}</td>
@@ -4794,11 +4951,17 @@ function renderRecordsOverview(summary) {
       `;
     }).join('');
 
+    const selectedNickHint = getPlayerNickHint(selected.name);
+    const selectedMember = getRosterMemberByName(selected.name);
+    const selectedNickBadge = selectedNickHint
+      ? `<span class="roster-nick-pill" title="${escapeHtml(selectedMember?.riotId || selectedNickHint)}">${escapeHtml(selectedMember?.riotId || selectedNickHint)}</span>`
+      : '';
+
     detailHtml = `
       <div class="records-section-card">
         <div class="records-section-head">
           <h4>
-            🔍 ${escapeHtml(selected.name)} 상세 분석
+            🔍 ${escapeHtml(selected.name)} ${selectedNickBadge} 상세 분석
             <span class="tier-tag ${selected.inhouseTier.badgeClass}" style="margin-left:4px;">${selected.inhouseTier.label}</span>
             ${selected.isManualTier ? `<span class="manual-tier-badge">수동 보정</span>` : ''}
             <span style="font-size:12px;color:var(--text-secondary);font-weight:500;">(${selected.games}판 ${selected.wins}승 ${selected.losses}패 · 레이팅 ${selected.powerRating} / 자동 ${selected.autoRating})</span>
@@ -5084,9 +5247,18 @@ function renderRecordsHistory() {
     ? sorted.filter((rec) => {
         if ((rec.label || '').toLowerCase().includes(query) || rec.date.includes(query)) return true;
         return [...rec.blue, ...rec.red].some((p) => {
-          if ((p.name || '').toLowerCase().includes(query)) return true;
-          const cname = p.champId ? CHAMPION_MAP[p.champId]?.name || '' : '';
-          return cname.toLowerCase().includes(query);
+          const dispName = resolveCanonicalPlayerName(p.name);
+          const m = getRosterMemberByName(dispName || p.name);
+          const hay = [
+            p.name || '',
+            dispName || '',
+            m?.riotId || '',
+            ...(Array.isArray(m?.aliases) ? m.aliases : []),
+            p.champId ? CHAMPION_MAP[p.champId]?.name || '' : '',
+          ]
+            .join(' ')
+            .toLowerCase();
+          return hay.includes(query);
         });
       })
     : sorted;
@@ -5117,6 +5289,7 @@ function renderRecordsHistory() {
           .map((p, idx) => {
             const lane = LANES[idx];
             const champ = p.champId ? CHAMPION_MAP[p.champId] : null;
+            const dispName = resolveCanonicalPlayerName(p.name);
             const hasKda = p.kills !== null || p.deaths !== null || p.assists !== null;
             const kdaStr = hasKda ? `${p.kills || 0}/${p.deaths || 0}/${p.assists || 0}` : '-';
             const dmgStr = p.damage !== null ? `${p.damage.toLocaleString()}` : '';
@@ -5127,7 +5300,7 @@ function renderRecordsHistory() {
               <div class="history-player-line">
                 <span style="color:var(--text-muted);font-size:11px;">${lane.icon}${lane.short}</span>
                 ${champ ? `<img src="${getChampionIconUrl(champ.id)}" alt="${escapeHtml(champ.name)}" title="${escapeHtml(champ.name)}" loading="lazy" />` : `<div class="history-player-empty-icon">-</div>`}
-                <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${p.name ? escapeHtml(p.name) : '<span style="color:var(--text-muted)">미입력</span>'}${badge}</span>
+                <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${dispName ? escapeHtml(dispName) : '<span style="color:var(--text-muted)">미입력</span>'}${badge}</span>
                 <span style="color:var(--text-secondary);font-size:11.5px;">${kdaStr}</span>
                 <span style="color:var(--text-muted);font-size:11px;min-width:44px;text-align:right;">${dmgStr}</span>
               </div>
@@ -5146,9 +5319,12 @@ function renderRecordsHistory() {
         `;
       };
 
-      const mvpSummary = analysis.mvp ? `🏅 MVP: <strong>${escapeHtml(analysis.mvp.name)}</strong>` : '';
-      const aceSummary = analysis.ace ? `🛡️ 패배팀 ACE: <strong>${escapeHtml(analysis.ace.name)}</strong>` : '';
-      const dmgKing = analysis.topDmg ? `💥 최다 딜: <strong>${escapeHtml(analysis.topDmg.name)}</strong> (${analysis.topDmg.damage.toLocaleString()})` : '';
+      const mvpName = analysis.mvp ? resolveCanonicalPlayerName(analysis.mvp.name) : '';
+      const aceName = analysis.ace ? resolveCanonicalPlayerName(analysis.ace.name) : '';
+      const dmgKingName = analysis.topDmg ? resolveCanonicalPlayerName(analysis.topDmg.name) : '';
+      const mvpSummary = analysis.mvp ? `🏅 MVP: <strong>${escapeHtml(mvpName)}</strong>` : '';
+      const aceSummary = analysis.ace ? `🛡️ 패배팀 ACE: <strong>${escapeHtml(aceName)}</strong>` : '';
+      const dmgKing = analysis.topDmg ? `💥 최다 딜: <strong>${escapeHtml(dmgKingName)}</strong> (${analysis.topDmg.damage.toLocaleString()})` : '';
       const analysisItems = [mvpSummary, aceSummary, dmgKing].filter(Boolean).join(' · ');
       const sourceBadge =
         rec.source === 'rofl'
@@ -5337,6 +5513,8 @@ function renderRecordsHistory() {
                 `;
               }
 
+              const dispName = resolveCanonicalPlayerName(p.name);
+              const nickHint = getPlayerNickHint(dispName);
               return `
                 <tr>
                   <td>
@@ -5345,7 +5523,7 @@ function renderRecordsHistory() {
                       ${champ ? `<img class="match-champ-avatar" src="${getChampionIconUrl(champ.id)}" alt="${escapeHtml(champ.name)}" loading="lazy" />` : `<span class="history-player-empty-icon">-</span>`}
                       <div class="match-player-meta">
                         <div class="match-player-name-row">
-                          <strong>${p.name ? escapeHtml(p.name) : '미입력'}</strong>
+                          <strong>${dispName ? escapeHtml(dispName) : '미입력'}</strong>${nickHint ? `<span class="rec-lol-nick">${escapeHtml(nickHint)}</span>` : ''}
                           ${p.level ? `<span class="lv-tag">Lv.${p.level}</span>` : ''}
                           ${badgeChips}
                         </div>
@@ -6518,14 +6696,15 @@ function buildMatchRecordDiscordPayload(rec) {
         const lane = LANES[idx].short;
         const cName = p.champId && CHAMPION_MAP[p.champId] ? CHAMPION_MAP[p.champId].name : '-';
         const kda = p.kills !== null ? ` (${p.kills}/${p.deaths ?? 0}/${p.assists ?? 0})` : '';
-        return `\`${lane}\` **${p.name || '미입력'}** · ${cName}${kda}`;
+        const disp = p.name ? resolveCanonicalPlayerName(p.name) : '미입력';
+        return `\`${lane}\` **${disp}** · ${cName}${kda}`;
       })
       .join('\n');
 
   const highlights = [];
-  if (analysis.mvp) highlights.push(`🏅 **MVP**: ${analysis.mvp.name} (OP ${analysis.mvp.opScore?.toFixed(1) || '-'})`);
-  if (analysis.ace) highlights.push(`🛡️ **패배팀 ACE**: ${analysis.ace.name} (OP ${analysis.ace.opScore?.toFixed(1) || '-'})`);
-  if (analysis.topDmg?.damage) highlights.push(`💥 **최다 딜량**: ${analysis.topDmg.name} (${analysis.topDmg.damage.toLocaleString()})`);
+  if (analysis.mvp) highlights.push(`🏅 **MVP**: ${resolveCanonicalPlayerName(analysis.mvp.name)} (OP ${analysis.mvp.opScore?.toFixed(1) || '-'})`);
+  if (analysis.ace) highlights.push(`🛡️ **패배팀 ACE**: ${resolveCanonicalPlayerName(analysis.ace.name)} (OP ${analysis.ace.opScore?.toFixed(1) || '-'})`);
+  if (analysis.topDmg?.damage) highlights.push(`💥 **최다 딜량**: ${resolveCanonicalPlayerName(analysis.topDmg.name)} (${analysis.topDmg.damage.toLocaleString()})`);
 
   return {
     embeds: [

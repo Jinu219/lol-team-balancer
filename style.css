@@ -164,32 +164,39 @@ button,
 .game-switcher {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 2px;
-  background: var(--bg-input);
-  border: 1px solid var(--border);
-  border-radius: 7px;
+  gap: 5px;
+  flex-wrap: wrap;
 }
 
 .game-switch-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   text-decoration: none;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 5px;
+  line-height: 1;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
   color: var(--text-secondary);
-  transition: background 0.14s ease, color 0.14s ease;
+  box-shadow: 0 1px 1px rgba(15, 23, 42, 0.03);
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+  white-space: nowrap;
 }
 
 .game-switch-link:hover {
   color: var(--text-primary);
+  border-color: var(--border-light);
   background: var(--bg-hover);
 }
 
 .game-switch-link.active {
-  background: var(--bg-surface);
-  color: var(--text-primary);
-  border: 1px solid var(--border);
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+  box-shadow: none;
 }
 
 .main-view-switcher {
@@ -1592,6 +1599,17 @@ input[type="range"] {
 .roster-card.in-lobby {
   border-color: var(--success-border);
   background: var(--success-bg);
+}
+
+.roster-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.roster-card .roster-nick-pill {
+  max-width: 165px;
 }
 
 .roster-info {
@@ -3545,10 +3563,11 @@ input[type="range"] {
   .game-switcher {
     max-width: 100%;
     flex-wrap: wrap;
+    gap: 4px;
   }
   .game-switch-link {
-    padding: 2px 7px;
-    font-size: 10.5px;
+    padding: 4px 8px;
+    font-size: 11px;
   }
   .brand-sub {
     display: none;

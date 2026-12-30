@@ -1848,7 +1848,7 @@ function renderPlayerList() {
             <button type="button" class="btn-icon danger" data-action="remove" data-id="${p.id}" title="삭제">✕</button>
           </div>
           <div class="player-bottom-row">
-            <div class="mini-roles" title="선호 포지션 (전체 해제 시 무관)">
+            <div class="mini-roles" title="선호 포지션 (전체 해제 시 ALL)">
               ${roleBtns}
             </div>
             <div class="fix-controls">
@@ -1958,7 +1958,7 @@ function renderArena() {
     const isSelected =
       state.selectedSlot && state.selectedSlot.team === teamKey && state.selectedSlot.laneIdx === laneIdx;
 
-    let roleTag = `<span class="role-fit all">무관</span>`;
+    let roleTag = `<span class="role-fit all">ALL</span>`;
     if (player.roles && player.roles.length > 0) {
       if (player.roles.includes(lane.id)) {
         roleTag = `<span class="role-fit main">주포지션</span>`;
@@ -1969,7 +1969,7 @@ function renderArena() {
 
     const prefStr = player.roles && player.roles.length > 0
       ? `선호: ${player.roles.map((r) => LANE_MAP[r].short).join('/')}`
-      : '선호: 무관';
+      : '선호: ALL';
     const nickHint = getPlayerNickHint(cleanName);
     const riotFull = getRosterMemberByName(cleanName)?.riotId || '';
     const pairInfo = pairColorMap.get(player.id) || null;
@@ -2031,9 +2031,9 @@ function renderArena() {
 
   els.matchBoard.innerHTML = `
     <div class="board-columns-header">
-      <div class="col-blue">🔵 BLUE TEAM</div>
+      <div class="col-blue">BLUE TEAM</div>
       <div class="col-center">VS</div>
-      <div class="col-red">🔴 RED TEAM</div>
+      <div class="col-red">RED TEAM</div>
     </div>
     ${rowsHtml}
   `;
@@ -2095,8 +2095,8 @@ function renderRosterModal() {
     .map((m) => {
       const inLobby = currentKeys.has(normalizeNameKey(m.name));
       const tierObj = TIER_MAP[m.tier] || TIER_MAP['UNRANKED'];
-      const roleStr = m.roles?.length ? m.roles.map((r) => LANE_MAP[r].short).join('/') : '무관';
-      const metaStr = isNoTierMode() ? roleStr : `${tierObj.label} · ${m.mmr}점 · ${roleStr}`;
+      const roleStr = m.roles?.length ? m.roles.map((r) => LANE_MAP[r].short).join('/') : 'ALL';
+      const metaStr = `${tierObj.label} · ${m.mmr}점 · ${roleStr}`;
       const riotBadge = m.riotId
         ? `<span class="roster-nick-pill">${escapeHtml(m.riotId)}</span>`
         : '';
@@ -2462,7 +2462,7 @@ function renderFearless() {
 
     return `
       <div class="fearless-team-col ${teamKey}">
-        <div class="fearless-team-title">${isBlue ? '🔵 BLUE TEAM' : '🔴 RED TEAM'}</div>
+        <div class="fearless-team-title">${isBlue ? 'BLUE TEAM' : 'RED TEAM'}</div>
         ${slotsHtml}
       </div>
     `;
@@ -2772,7 +2772,7 @@ function bindEvents() {
       renderArena();
       showToast(
         state.settings.useLaneTiers
-          ? '라인별 티어 분리(예: 탑 1티어 / 서폿 3티어)를 활성화했습니다.'
+          ? '라인별 티어 분리(예: TOP 1티어 / SUP 3티어)를 활성화했습니다.'
           : '라인별 티어 분리를 끄고 기본 티어로 계산합니다.'
       );
     });
@@ -2860,7 +2860,7 @@ function bindEvents() {
           : `[LoL 5v5 내전 대진표] (완전 랜덤)`;
       lines = [
         header,
-        `🔵 BLUE vs 🔴 RED`,
+        `BLUE vs RED`,
         '',
         ...LANES.map((lane, i) => {
           const b = blue[i];
@@ -2872,7 +2872,7 @@ function bindEvents() {
     } else {
       lines = [
         `[LoL 5v5 내전 대진표] (밸런스 ${metrics.grade} · 총합차 ${metrics.teamDiff})`,
-        `🔵 BLUE (${metrics.blueTotal} / 평균 ${metrics.blueAvg}) vs 🔴 RED (${metrics.redTotal} / 평균 ${metrics.redAvg})`,
+        `BLUE (${metrics.blueTotal} / 평균 ${metrics.blueAvg}) vs RED (${metrics.redTotal} / 평균 ${metrics.redAvg})`,
         '',
         ...LANES.map((lane, i) => {
           const b = blue[i];
@@ -3524,7 +3524,7 @@ function bindEvents() {
       const cur = state.fearless.games[gameIdx];
       const bPicks = cur.blue.map((cid, i) => `${LANES[i].short}:${cid ? CHAMPION_MAP[cid]?.name : '-'}`).join(' / ');
       const rPicks = cur.red.map((cid, i) => `${LANES[i].short}:${cid ? CHAMPION_MAP[cid]?.name : '-'}`).join(' / ');
-      lines.push('', `🔵 BLUE: ${bPicks}`, `🔴 RED: ${rPicks}`);
+      lines.push('', `BLUE: ${bPicks}`, `RED: ${rPicks}`);
 
       try {
         await navigator.clipboard.writeText(lines.join('\n'));
@@ -4501,12 +4501,12 @@ function renderQuickArenaRecordBox() {
       <button type="button" id="btn-quick-arena-detail" class="btn btn-ghost btn-xs">세부 스탯 입력 →</button>
     </div>
     <div class="quick-arena-teams">
-      <div class="quick-team-line blue"><strong>🔵 BLUE:</strong> ${blueNames}</div>
-      <div class="quick-team-line red"><strong>🔴 RED:</strong> ${redNames}</div>
+      <div class="quick-team-line blue"><strong>BLUE:</strong> ${blueNames}</div>
+      <div class="quick-team-line red"><strong>RED:</strong> ${redNames}</div>
     </div>
     <div class="quick-arena-actions">
-      <button type="button" id="btn-quick-win-blue" class="winner-btn blue">🔵 BLUE 승리 저장</button>
-      <button type="button" id="btn-quick-win-red" class="winner-btn red">🔴 RED 승리 저장</button>
+      <button type="button" id="btn-quick-win-blue" class="winner-btn blue">BLUE 승리 저장</button>
+      <button type="button" id="btn-quick-win-red" class="winner-btn red">RED 승리 저장</button>
     </div>
   `;
 }
@@ -4555,7 +4555,7 @@ function renderRoflPreview() {
         return `
           <div class="rofl-team-box ${teamKey}">
             <div class="rofl-team-head">
-              <span>${teamKey === 'blue' ? '🔵 BLUE' : '🔴 RED'} ${isWin ? 'WIN' : ''}</span>
+              <span>${teamKey === 'blue' ? 'BLUE' : 'RED'} ${isWin ? 'WIN' : ''}</span>
               <span>드래곤 ${item.objectives?.[teamKey]?.dragons ?? 0} · 포탑 ${item.objectives?.[teamKey]?.turrets ?? 0}</span>
             </div>
             ${rowsHtml}
@@ -4573,7 +4573,7 @@ function renderRoflPreview() {
         <div class="rofl-card" data-rofl-card="${idx}">
           <div class="rofl-card-head">
             <div class="rofl-card-title">
-              <span class="winner-pill ${item.winner === 'BLUE' ? 'blue' : 'red'}">${item.winner === 'BLUE' ? '🔵 BLUE 승리' : '🔴 RED 승리'}</span>
+              <span class="winner-pill ${item.winner === 'BLUE' ? 'blue' : 'red'}">${item.winner === 'BLUE' ? 'BLUE 승리' : 'RED 승리'}</span>
               <input type="text" class="rofl-label-input" value="${escapeHtml(item.label)}" data-rofl-idx="${idx}" data-rofl-meta="label" />
               <span class="rofl-card-meta">${escapeHtml(item.date)}${item.durationMin ? ` · ${item.durationMin}분` : ''}${item.gameVersion ? ` · v${escapeHtml(item.gameVersion.split('.').slice(0, 2).join('.'))}` : ''}</span>
             </div>
@@ -4744,7 +4744,7 @@ function renderRecordForm() {
     return `
       <div class="rf-team-col ${teamKey}">
         <div class="rf-team-header">
-          <span>${teamKey === 'blue' ? '🔵 BLUE TEAM' : '🔴 RED TEAM'} ${isWin ? '승리' : ''}</span>
+          <span>${teamKey === 'blue' ? 'BLUE TEAM' : 'RED TEAM'} ${isWin ? '승리' : ''}</span>
           <span class="rf-team-totals">${kSum}/${dSum}/${aSum}${dmgSum > 0 ? ` · 딜 ${dmgSum.toLocaleString()}` : ''}</span>
         </div>
         <div class="rf-col-labels">
@@ -5049,7 +5049,7 @@ function renderRecordsOverview(summary) {
               <div class="detail-row"><span>평균 OP 점수</span><strong>${selected.avgOpScore !== null ? `${selected.avgOpScore.toFixed(1)} / 10` : '-'}</strong></div>
               <div class="detail-row"><span>평균 킬관여(KP)</span><strong>${selected.avgKp !== null ? `${selected.avgKp}%` : '-'}</strong></div>
               <div class="detail-row"><span>평균 골드 / CS</span><strong>${selected.avgGold !== null ? `${selected.avgGold.toLocaleString()}G` : '-'} / ${selected.avgCs !== null ? `${selected.avgCs}` : '-'}</strong></div>
-              <div class="detail-row"><span>🔵 블루팀 / 🔴 레드팀</span><strong>${selected.blueGames ? Math.round((selected.blueWins / selected.blueGames) * 100) : 0}% / ${selected.redGames ? Math.round((selected.redWins / selected.redGames) * 100) : 0}%</strong></div>
+              <div class="detail-row"><span>블루팀 / 레드팀</span><strong>${selected.blueGames ? Math.round((selected.blueWins / selected.blueGames) * 100) : 0}% / ${selected.redGames ? Math.round((selected.redWins / selected.redGames) * 100) : 0}%</strong></div>
             </div>
           </div>
           <div class="detail-subcard">
@@ -5383,7 +5383,7 @@ function renderRecordsHistory() {
         return `
           <div class="history-team-box ${teamKey} ${isWin ? 'winner' : ''}">
             <div class="history-team-title">
-              <span>${teamKey === 'blue' ? '🔵 BLUE' : '🔴 RED'} ${isWin ? 'WIN' : ''}</span>
+              <span>${teamKey === 'blue' ? 'BLUE' : 'RED'} ${isWin ? 'WIN' : ''}</span>
               <span>${totals.hasKda ? `${totals.kills}/${totals.deaths}/${totals.assists}` : ''}${totals.hasDamage ? ` · ${totals.damage.toLocaleString()}딜` : ''}</span>
             </div>
             ${lines}
@@ -5621,7 +5621,7 @@ function renderRecordsHistory() {
           return `
             <div class="match-detail-team ${teamKey}">
               <div class="match-detail-team-head">
-                <span>${teamKey === 'blue' ? '🔵 블루팀' : '🔴 레드팀'} · <strong>${isWin ? '승리' : '패배'}</strong></span>
+                <span>${teamKey === 'blue' ? '블루팀' : '레드팀'} · <strong>${isWin ? '승리' : '패배'}</strong></span>
                 <div class="match-detail-team-totals">
                   ${totals.hasKda ? `<span>KDA ${totals.kills}/${totals.deaths}/${totals.assists}</span>` : ''}
                   ${totals.hasGold ? `<span>골드 ${totals.gold.toLocaleString()}</span>` : ''}
@@ -5656,7 +5656,7 @@ function renderRecordsHistory() {
         <div class="history-match-card ${isExpanded ? 'expanded' : ''}">
           <div class="history-match-head">
             <div class="history-match-meta">
-              <span class="winner-pill ${rec.winner === 'BLUE' ? 'blue' : 'red'}">${rec.winner === 'BLUE' ? '🔵 BLUE 승리' : '🔴 RED 승리'}</span>
+              <span class="winner-pill ${rec.winner === 'BLUE' ? 'blue' : 'red'}">${rec.winner === 'BLUE' ? 'BLUE 승리' : 'RED 승리'}</span>
               ${sourceBadge}
               <strong>${escapeHtml(rec.label || '내전 경기')}</strong>
               <span style="color:var(--text-muted);">${escapeHtml(rec.date)}${durationLabel ? ` · ${durationLabel}` : ''}</span>
@@ -5745,7 +5745,7 @@ function quickSaveCurrentArenaMatch(winnerSide) {
   saveState();
   renderRightTabs();
   renderRecords();
-  showToast(`${winnerSide === 'BLUE' ? '🔵 BLUE' : '🔴 RED'} 승리 전적을 1클릭 저장했습니다!`, 'success');
+  showToast(`${winnerSide === 'BLUE' ? 'BLUE' : 'RED'} 승리 전적을 1클릭 저장했습니다!`, 'success');
 }
 
 function bindRecordsEvents() {
@@ -6718,8 +6718,8 @@ function buildArenaDiscordPayload() {
         description: desc,
         color: 2447295,
         fields: [
-          { name: '🔵 BLUE TEAM', value: blueLines, inline: true },
-          { name: '🔴 RED TEAM', value: redLines, inline: true },
+          { name: 'BLUE TEAM', value: blueLines, inline: true },
+          { name: 'RED TEAM', value: redLines, inline: true },
         ],
         timestamp: new Date().toISOString(),
       },
@@ -6758,8 +6758,8 @@ function buildFearlessDiscordPayload() {
         color: 15548997,
         fields: [
           { name: `제외 챔피언 (${priorExcluded.size}개)`, value: excludedText },
-          { name: '🔵 BLUE', value: bluePicks, inline: false },
-          { name: '🔴 RED', value: redPicks, inline: false },
+          { name: 'BLUE', value: bluePicks, inline: false },
+          { name: 'RED', value: redPicks, inline: false },
         ],
         timestamp: new Date().toISOString(),
       },
@@ -6769,7 +6769,7 @@ function buildFearlessDiscordPayload() {
 
 function buildMatchRecordDiscordPayload(rec) {
   const analysis = analyzeSingleMatch(rec);
-  const winLabel = rec.winner === 'BLUE' ? '🔵 BLUE 승리' : '🔴 RED 승리';
+  const winLabel = rec.winner === 'BLUE' ? 'BLUE 승리' : 'RED 승리';
   const fmtSide = (sideKey) =>
     rec[sideKey]
       .map((p, idx) => {
@@ -6793,8 +6793,8 @@ function buildMatchRecordDiscordPayload(rec) {
         description: `${rec.date}${rec.durationMin ? ` · ${rec.durationMin}분` : ''}${highlights.length ? `\n${highlights.join(' | ')}` : ''}`,
         color: rec.winner === 'BLUE' ? 2447295 : 14563390,
         fields: [
-          { name: '🔵 BLUE', value: fmtSide('blue'), inline: true },
-          { name: '🔴 RED', value: fmtSide('red'), inline: true },
+          { name: 'BLUE', value: fmtSide('blue'), inline: true },
+          { name: 'RED', value: fmtSide('red'), inline: true },
         ],
         timestamp: new Date().toISOString(),
       },

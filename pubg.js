@@ -1937,8 +1937,8 @@ function buildMatchSummaryText() {
 
   let text = `[PUBG ${teamA.length}v${teamB.length} ${isKill ? '킬' : '딜'} 내전 대진표]\n`;
   text += `핸디캡 합: A팀 ${fmtSigned(metrics.sumA)} vs B팀 ${fmtSigned(metrics.sumB)} (차이 ${metrics.diff})\n\n`;
-  text += `🔵 ALPHA SQUAD (A팀)\n${fmtTeam(teamA)}\n\n`;
-  text += `🟠 BRAVO SQUAD (B팀)\n${fmtTeam(teamB)}`;
+  text += `ALPHA SQUAD (A팀)\n${fmtTeam(teamA)}\n\n`;
+  text += `BRAVO SQUAD (B팀)\n${fmtTeam(teamB)}`;
 
   if (summary && (summary.totalA !== 0 || summary.totalB !== 0)) {
     text += `\n\n현재 스코어: A팀 ${summary.totalA.toLocaleString()} vs B팀 ${summary.totalB.toLocaleString()}`;
@@ -1962,8 +1962,8 @@ async function sendDiscordResult() {
     arr.map((p, i) => `\`#${i + 1}\` **${p.name}** (${fmtSigned(getPlayerHandicap(p))})`).join('\n');
 
   const fields = [
-    { name: '🔵 ALPHA SQUAD (A팀)', value: fmtField(teamA), inline: true },
-    { name: '🟠 BRAVO SQUAD (B팀)', value: fmtField(teamB), inline: true },
+    { name: 'ALPHA SQUAD (A팀)', value: fmtField(teamA), inline: true },
+    { name: 'BRAVO SQUAD (B팀)', value: fmtField(teamB), inline: true },
   ];
   if (summary) {
     fields.push({

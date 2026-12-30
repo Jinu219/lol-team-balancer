@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <title>PUBG 배그 내전 매니저</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="pubg.css" />
+</head>
+<body>
+  <div class="app-shell" id="app-shell">
+    <!-- Top Header -->
+    <header class="top-header">
+      <div class="brand">
+        <div class="brand-badge pubg">PUBG</div>
+        <div class="brand-text">
+          <div class="brand-title-row">
+            <h1>배그 내전 매니저</h1>
+            <nav class="game-switcher" aria-label="게임 전환">
+              <a href="index.html" class="game-switch-link">LoL 피어리스</a>
+              <a href="normal.html" class="game-switch-link">LoL 5v5</a>
+              <a href="pubg.html" class="game-switch-link active">PUBG</a>
+            </nav>
+          </div>
+          <p class="brand-sub">3v3 · 4v4 팀 추첨 · 킬/딜 내전 레이스</p>
+        </div>
+      </div>
+
+      <!-- Top-Level Window Switcher -->
+      <nav class="main-view-switcher" id="main-view-tabs" aria-label="화면 전환">
+        <button type="button" class="main-view-btn active" data-main-view="arena">
+          팀 추첨 · 레이스
+        </button>
+        <button type="button" class="main-view-btn" data-main-view="history">
+          내전 기록
+          <span id="records-tab-badge" class="tab-badge">0판</span>
+        </button>
+      </nav>
+
+      <div class="header-actions">
+        <div class="header-team-actions" id="team-header-actions">
+          <button type="button" id="btn-open-roster" class="btn btn-secondary btn-sm" title="LoL/PUBG 공유 멤버 풀">
+            멤버 풀 <span id="roster-count-badge" class="pill-count">0</span>
+          </button>
+          <button type="button" id="btn-open-bulk" class="btn btn-secondary btn-sm" title="여러 명 및 핸디캡 일괄 붙여넣기">
+            일괄 입력
+          </button>
+        </div>
+
+        <button type="button" id="btn-open-sync" class="btn btn-ghost btn-xs sync-trigger-btn" title="Firebase 공유 DB · Discord 웹훅">
+          <span id="sync-status-dot" class="sync-dot offline"></span>
+          <span id="sync-status-label">DB</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- WINDOW 1: Team Balancer + Kill/Damage Race -->
+    <main class="workspace" id="workspace-arena">
+      <!-- LEFT PANEL: Participants, Handicaps, Pairs, Race Rules -->
+      <section class="panel left-panel">
+        <div class="panel-header">
+          <div class="panel-title-group">
+            <h2>참가자 명단</h2>
+            <span id="player-count-pill" class="status-pill warn">0 / 8명</span>
+          </div>
+          <div class="panel-header-actions">
+            <button type="button" id="btn-apply-default-handicaps" class="btn btn-xs btn-ghost" title="지정된 기본 딜 핸디캡(혁준-200 등) 적용">
+              기본 핸디캡
+            </button>
+            <button type="button" id="btn-save-to-roster" class="btn btn-xs btn-ghost" title="현재 명단을 공유 멤버 풀에 반영">
+              + 멤버 풀 저장
+            </button>
+          </div>
+        </div>
+
+        <!-- Quick Roster Chips (from shared Firebase roster) -->
+        <div class="quick-roster-strip" id="quick-roster-strip"></div>
+
+        <!-- Quick Add Form -->
+        <form id="add-player-form" class="add-form">
+          <div class="add-form-row">
+            <input
+              id="input-name"
+              type="text"
+              placeholder="이름 (예: 혁준, 송보민)"
+              maxlength="20"
+              autocomplete="off"
+              required
+            />
+            <div class="handicap-input-wrap" title="딜 내전 시 판당 시작 차감량 (예: -200)">
+              <span class="handicap-prefix">딜</span>
+              <input id="input-dmg-handicap" type="number" step="10" value="0" placeholder="-200" />
+            </div>
+            <div class="handicap-input-wrap" title="킬 내전 시 판당 시작 차감/보정 (예: -2)">
+              <span class="handicap-prefix">킬</span>
+              <input id="input-kill-handicap" type="number" step="1" value="0" placeholder="-1" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-add">+ 추가</button>
+          </div>
+        </form>
+
+        <!-- Pairing Mode Contextual Banner -->
+        <div id="pairing-banner" class="pairing-banner hidden">
+          <span id="pairing-banner-text">맞밸 상대를 선택하세요</span>
+          <button type="button" id="btn-cancel-pairing" class="btn btn-xs btn-ghost">취소</button>
+        </div>
+
+        <!-- Player List -->
+        <div class="player-list-wrap">
+          <div id="player-list-empty" class="empty-state">
+            <p>참가자가 없습니다.</p>
+            <p class="empty-hint">위 멤버 칩을 클릭하거나 이름·핸디캡을 직접 추가하세요.</p>
+          </div>
+          <div id="player-list" class="player-list"></div>
+        </div>
+
+        <!-- Direct Pair Match Card -->
+        <div id="pair-card" class="pair-card">
+          <div class="pair-card-header">
+            <div class="pair-title-wrap">
+              <h3>맞밸 페어 지정</h3>
+              <span id="pair-count-badge" class="pair-count-badge">0쌍</span>
+            </div>
+            <button type="button" id="btn-clear-pairs" class="btn btn-xs btn-ghost">전체 해제</button>
+          </div>
+          <div class="pair-builder-row">
+            <select id="pair-select-a" title="첫 번째 선수"></select>
+            <span class="pair-vs">VS</span>
+            <select id="pair-select-b" title="맞밸 상대"></select>
+            <button type="button" id="btn-add-pair" class="btn btn-xs btn-primary">묶기</button>
+          </div>
+          <div id="pair-list" class="pair-list"></div>
+        </div>
+
+        <!-- Squad & Race Settings Card -->
+        <div class="settings-card">
+          <div class="settings-header">
+            <h3>내전 규칙 · 밸런스 설정</h3>
+            <span id="fix-summary-badge" class="fix-summary-badge">Fix 0명</span>
+          </div>
+
+          <div class="setting-grid-2">
+            <div class="setting-block">
+              <span class="setting-label">팀 인원</span>
+              <div class="segmented" id="team-size-group">
+                <button type="button" class="seg-btn" data-size="3">3대3 (6명)</button>
+                <button type="button" class="seg-btn active" data-size="4">4대4 (8명)</button>
+              </div>
+            </div>
+            <div class="setting-block">
+              <span class="setting-label">내전 종목</span>
+              <div class="segmented" id="race-mode-group">
+                <button type="button" class="seg-btn active" data-race="DAMAGE">딜 내전</button>
+                <button type="button" class="seg-btn" data-race="KILL">킬 내전</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-block">
+            <span class="setting-label">팀 편성 방식</span>
+            <div class="segmented" id="balance-mode-group">
+              <button type="button" class="seg-btn active" data-mode="HANDICAP_BALANCE">핸디캡 밸런스</button>
+              <button type="button" class="seg-btn" data-mode="RANDOM">완전 랜덤</button>
+            </div>
+          </div>
+
+          <div class="setting-grid-2">
+            <div class="setting-field">
+              <label for="input-target-score" id="label-target-score">목표 딜량 (0 = 무제한)</label>
+              <input id="input-target-score" type="number" min="0" step="500" value="10000" />
+            </div>
+            <div class="setting-field">
+              <label for="input-chicken-bonus" id="label-chicken-bonus">치킨(1등) 보너스</label>
+              <input id="input-chicken-bonus" type="number" min="0" step="50" value="500" />
+            </div>
+          </div>
+
+          <div class="setting-row setting-row-inline">
+            <label class="toggle-label" title="해당 라운드에서 Top 10 달성 시 마이너스 시작 핸디캡을 면제합니다">
+              <input type="checkbox" id="chk-top10-waive" checked />
+              <span>Top 10 페널티 면제</span>
+            </label>
+            <label class="toggle-label" title="직전에 나온 것과 완전히 같은 팀 구성을 피합니다">
+              <input type="checkbox" id="chk-prevent-repeat" checked />
+              <span>직전 조합 피하기</span>
+            </label>
+            <label class="toggle-label" title="팀 추첨 연출 효과음">
+              <input type="checkbox" id="chk-sound" checked />
+              <span>효과음</span>
+            </label>
+          </div>
+
+          <div class="setting-block">
+            <span class="setting-label">팀 추첨 연출</span>
+            <div class="segmented segmented-3" id="draw-style-group">
+              <button type="button" class="seg-btn active" data-style="SUPPLY_DROP">보급상자 순차공개</button>
+              <button type="button" class="seg-btn" data-style="ROULETTE">슬롯 머신</button>
+              <button type="button" class="seg-btn" data-style="INSTANT">즉시 배정</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT PANEL: Team Draw Arena + Round Scoreboard -->
+      <section class="panel right-panel">
+        <!-- Arena Toolbar -->
+        <div class="arena-toolbar">
+          <div class="arena-cta-group">
+            <button type="button" id="btn-roll" class="btn btn-primary btn-roll">
+              <span id="btn-roll-text">팀 추첨하기</span>
+            </button>
+            <button type="button" id="btn-reroll-unfixed" class="btn btn-secondary" disabled title="Fix 고정 인원은 유지하고 나머지만 다시 섞기">
+              고정 제외 재추첨
+            </button>
+            <button type="button" id="btn-reset-teams" class="btn btn-danger-ghost" disabled title="배정된 대진표 초기화">
+              팀 초기화
+            </button>
+          </div>
+
+          <div class="arena-sub-actions">
+            <button type="button" id="btn-swap-sides" class="btn btn-secondary btn-sm" disabled>
+              A/B 스왑
+            </button>
+            <button type="button" id="btn-clear-fixes" class="btn btn-ghost btn-sm">
+              Fix 해제
+            </button>
+            <button type="button" id="btn-copy-result" class="btn btn-secondary btn-sm" disabled>
+              대진표 복사
+            </button>
+            <button type="button" id="btn-discord-match" class="btn btn-secondary btn-sm" disabled>
+              디스코드 전송
+            </button>
+          </div>
+        </div>
+
+        <!-- Fun Animated Draw Overlay Stage -->
+        <div id="draw-stage" class="draw-stage hidden">
+          <div class="draw-stage-head">
+            <div>
+              <span class="draw-stage-pill" id="draw-stage-pill">보급상자 투하 중</span>
+              <h3 id="draw-stage-title">스쿼드 배정 중...</h3>
+            </div>
+            <button type="button" id="btn-skip-draw" class="btn btn-secondary btn-xs">즉시 결과 보기</button>
+          </div>
+          <div class="draw-stage-ticker" id="draw-stage-ticker"></div>
+          <div class="draw-stage-grid" id="draw-stage-grid"></div>
+        </div>
+
+        <!-- Empty Arena State -->
+        <div id="match-board-empty" class="arena-empty">
+          <h3>배그 3v3 · 4v4 팀 추첨 &amp; 레이스 보드</h3>
+          <p>왼쪽에서 참가자(<strong id="empty-need-count">8명</strong>)를 맞추고 <strong>팀 추첨하기</strong>를 누르세요.</p>
+          <div class="feature-hints-grid">
+            <div class="hint-chip"><strong>보급상자 / 슬롯 추첨</strong><span>한 명씩 긴장감 있게 공개되는 팀 추첨 연출</span></div>
+            <div class="hint-chip"><strong>판당 핸디캡 자동 계산</strong><span>팀별 핸디캡 합산 + 1클릭 차감/치킨 보너스</span></div>
+            <div class="hint-chip"><strong>간편 누적 레이스</strong><span>라운드 구분 없이 목표 딜/킬까지 쭉 합산</span></div>
+            <div class="hint-chip"><strong>디스코드 채팅 파싱</strong><span>+18 / 1,591 / -102 채팅 복붙 한 번에 팀 합산</span></div>
+          </div>
+        </div>
+
+        <!-- Match Summary & Live Team Roster -->
+        <div id="match-summary" class="match-summary hidden">
+          <div class="team-stat team-a">
+            <div class="team-stat-label">ALPHA SQUAD (A팀)</div>
+            <div class="team-stat-values">
+              <span id="team-a-handicap" class="stat-big">0</span>
+              <span id="team-a-sub" class="stat-sub">판당 핸디캡</span>
+            </div>
+          </div>
+          <div class="balance-center">
+            <div id="balance-grade-badge" class="grade-badge grade-s">균형</div>
+            <div id="diff-metrics" class="diff-metrics"></div>
+          </div>
+          <div class="team-stat team-b">
+            <div class="team-stat-label">BRAVO SQUAD (B팀)</div>
+            <div class="team-stat-values">
+              <span id="team-b-handicap" class="stat-big">0</span>
+              <span id="team-b-sub" class="stat-sub">판당 핸디캡</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="match-board" class="match-board hidden"></div>
+        <div id="swap-hint" class="swap-hint hidden">
+          카드 2개를 차례로 클릭하면 팀/자리를 맞바꿉니다. Fix 버튼으로 고정할 수 있습니다.
+        </div>
+
+        <!-- Continuous Kill/Damage Race Scoreboard -->
+        <section id="race-section" class="race-section hidden">
+          <div class="race-header">
+            <div class="race-title-group">
+              <h3>누적 레이스 점수판</h3>
+              <span id="race-mode-pill" class="race-mode-pill">딜 내전 · 목표 10,000</span>
+            </div>
+            <div class="race-header-actions">
+              <button type="button" id="btn-open-discord-parse" class="btn btn-secondary btn-xs" title="디스코드 채팅 복붙해서 팀 점수 자동 합산">
+                디스코드 채팅 파싱
+              </button>
+              <button type="button" id="btn-reset-race" class="btn btn-ghost btn-xs" title="누적 점수를 0으로 초기화">
+                점수 초기화
+              </button>
+              <button type="button" id="btn-save-race" class="btn btn-primary btn-xs" title="현재 레이스 결과를 내전 기록에 저장">
+                결과 저장
+              </button>
+            </div>
+          </div>
+
+          <!-- Total Race Score & Progress Banner + Quick Team Entry -->
+          <div id="race-scoreboard" class="race-scoreboard"></div>
+        </section>
+      </section>
+    </main>
+
+    <!-- WINDOW 2: PUBG Race History -->
+    <main class="records-workspace hidden" id="workspace-history">
+      <section class="panel records-panel">
+        <div class="records-topbar">
+          <div>
+            <h3>배그 내전 기록</h3>
+            <p class="records-subtitle">저장된 킬/딜 내전 결과와 팀별 누적 스코어를 확인합니다.</p>
+          </div>
+          <div class="records-actions">
+            <button type="button" id="btn-back-to-arena" class="btn btn-secondary btn-sm">← 팀 추첨 · 레이스</button>
+          </div>
+        </div>
+        <div id="pubg-kpi-strip" class="records-kpi-strip"></div>
+        <div id="pubg-history-list" class="pubg-history-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Bulk Input Modal -->
+  <div id="modal-bulk" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>참가자 · 핸디캡 일괄 입력</h3>
+        <button type="button" class="modal-close" data-close="modal-bulk">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">한 줄에 한 명씩 이름과 판당 딜(또는 킬) 핸디캡, 또는 <code>vs</code> 맞밸 페어를 입력하세요.</p>
+        <div class="bulk-example">
+          <code>혁준 -200</code><br />
+          <code>경민 -100</code><br />
+          <code>보민 -200 vs 도현 -200</code>
+        </div>
+        <textarea id="bulk-textarea" rows="10" placeholder="혁준 -200&#10;경민 -100&#10;진우 -100&#10;루하 -50&#10;보민 -200&#10;도현 -200&#10;동윤 -100&#10;승민 -50"></textarea>
+        <label class="toggle-label" style="margin-top: 10px;">
+          <input type="checkbox" id="chk-bulk-replace" checked />
+          <span>기존 참가자 명단을 지우고 새로 채우기</span>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close="modal-bulk">취소</button>
+        <button type="button" id="btn-apply-bulk" class="btn btn-primary">적용하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shared Roster Modal -->
+  <div id="modal-roster" class="modal-backdrop hidden">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3>공유 멤버 풀 · 기본 핸디캡 관리</h3>
+        <button type="button" class="modal-close" data-close="modal-roster">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc" style="margin-bottom: 10px;">
+          Firebase <code>/lol_rooms/main/roster</code>와 연동됩니다. 이름을 클릭해 참가자 명단에 넣거나 빼고, 판당 기본 핸디캡을 설정하세요.
+        </p>
+        <form id="roster-add-form" class="roster-add-form pubg-roster-form">
+          <input type="text" id="roster-input-name" placeholder="이름 (예: 최혁준)" maxlength="20" required />
+          <input type="number" id="roster-input-dmg" step="10" value="0" placeholder="딜 핸디캡 (-200)" title="판당 딜 핸디캡" />
+          <input type="number" id="roster-input-kill" step="1" value="0" placeholder="킬 핸디캡 (-1)" title="판당 킬 핸디캡" />
+          <button type="submit" class="btn btn-primary btn-xs">+ 등록/수정</button>
+        </form>
+        <div id="roster-list" class="roster-list"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close="modal-roster">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Discord Chat Paste Parser Modal -->
+  <div id="modal-discord-parse" class="modal-backdrop hidden">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3>디스코드 채팅 점수 자동 파싱</h3>
+        <button type="button" class="modal-close" data-close="modal-discord-parse">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">
+          디스코드에 올라온 딜량/킬수 메시지를 그대로 붙여넣으세요. 이름(<code>뽀민이</code>, <code>진우</code> 등)을 인식해 A팀/B팀 누적 수식에 자동 합산합니다.
+        </p>
+        <div class="bulk-example">
+          <code>뽀민이 — 어제 오후 11:24</code><br />
+          <code>+18</code><br />
+          <code>진우 — 어제 오후 11:30</code><br />
+          <code>1844</code><br />
+          <code>뽀민이 — 어제 오후 11:49</code><br />
+          <code>-102 / -150 / -381</code>
+        </div>
+        <textarea id="discord-parse-textarea" rows="9" placeholder="디스코드 채팅 내용을 그대로 붙여넣으세요..."></textarea>
+        <div id="discord-parse-preview" class="discord-parse-preview"></div>
+      </div>
+      <div class="modal-footer">
+        <label class="toggle-label" style="margin-right: auto;">
+          <input type="checkbox" id="chk-discord-parse-append" checked />
+          <span>기존 팀 수식 뒤에 이어서 합산 (해제 시 덮어쓰기)</span>
+        </label>
+        <button type="button" class="btn btn-ghost" data-close="modal-discord-parse">취소</button>
+        <button type="button" id="btn-apply-discord-parse" class="btn btn-primary">팀 점수판에 반영</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cloud Sync & Discord Webhook Modal -->
+  <div id="modal-sync" class="modal-backdrop hidden">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3>Firebase 공유 DB · Discord 웹훅</h3>
+        <button type="button" class="modal-close" data-close="modal-sync">✕</button>
+      </div>
+      <div class="modal-body sync-modal-body">
+        <div class="sync-section">
+          <div class="sync-section-head">
+            <h4>실시간 Firebase 공유 DB</h4>
+            <span id="sync-modal-state-pill" class="sync-badge-pill">연결 중</span>
+          </div>
+          <p class="sync-section-desc">
+            멤버 풀은 롤 내전 매니저(<code>lol_rooms/main/roster</code>)와 자동 공유되며, 배그 대진표와 레이스 점수는 <code>lol_rooms/pubg_&lt;방코드&gt;</code>에 실시간 저장됩니다.
+          </p>
+          <div class="sync-fields-wrap">
+            <div class="sync-field">
+              <label for="sync-input-url">Firebase RTDB URL</label>
+              <input type="text" id="sync-input-url" />
+            </div>
+            <div class="sync-field-row">
+              <div class="sync-field">
+                <label for="sync-input-room">방 코드 (Room ID)</label>
+                <input type="text" id="sync-input-room" value="main" maxlength="32" />
+              </div>
+              <div class="sync-field sync-btn-align">
+                <button type="button" id="btn-sync-pull" class="btn btn-secondary btn-sm">새로고침</button>
+                <button type="button" id="btn-sync-push" class="btn btn-primary btn-sm">지금 저장</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sync-section">
+          <div class="sync-section-head">
+            <h4>Discord 웹훅 연동</h4>
+            <span id="discord-status-pill" class="sync-badge-pill">미설정</span>
+          </div>
+          <p class="sync-section-desc">대진표와 실시간 레이스 결과를 디스코드 방으로 바로 전송합니다.</p>
+          <div class="sync-field-row">
+            <div class="sync-field" style="flex:1;">
+              <input type="text" id="input-discord-webhook" placeholder="https://discord.com/api/webhooks/..." />
+            </div>
+            <button type="button" id="btn-save-discord" class="btn btn-primary btn-sm">저장</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close="modal-sync">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="pubg.js"></script>
+</body>
+</html>

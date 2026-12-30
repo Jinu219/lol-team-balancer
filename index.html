@@ -16,8 +16,15 @@
     <header class="top-header">
       <div class="brand">
         <div class="brand-badge">5v5</div>
-        <div>
-          <h1>LoL 내전 매니저</h1>
+        <div class="brand-text">
+          <div class="brand-title-row">
+            <h1>LoL 내전 매니저</h1>
+            <nav class="game-switcher" aria-label="게임 전환">
+              <a href="index.html" class="game-switch-link active">LoL 피어리스</a>
+              <a href="normal.html" class="game-switch-link">LoL 5v5</a>
+              <a href="pubg.html" class="game-switch-link">PUBG</a>
+            </nav>
+          </div>
           <p class="brand-sub">팀 밸런서 · 하드 피어리스 · 전적 분석</p>
         </div>
       </div>
@@ -90,11 +97,11 @@
 
           <div class="add-form-row-bottom">
             <div class="role-selector" id="input-roles" title="선호 포지션 선택">
-              <button type="button" class="role-chip" data-role="TOP">탑</button>
-              <button type="button" class="role-chip" data-role="JGL">정글</button>
-              <button type="button" class="role-chip" data-role="MID">미드</button>
-              <button type="button" class="role-chip" data-role="ADC">원딜</button>
-              <button type="button" class="role-chip" data-role="SUP">서폿</button>
+              <button type="button" class="role-chip" data-role="TOP">TOP</button>
+              <button type="button" class="role-chip" data-role="JGL">JUG</button>
+              <button type="button" class="role-chip" data-role="MID">MID</button>
+              <button type="button" class="role-chip" data-role="ADC">ADC</button>
+              <button type="button" class="role-chip" data-role="SUP">SUP</button>
               <button type="button" class="role-chip active" data-role="ALL">무관</button>
             </div>
 
@@ -403,8 +410,8 @@
                 <button type="button" class="role-chip" data-tag="Fighter">전사</button>
                 <button type="button" class="role-chip" data-tag="Mage">마법사</button>
                 <button type="button" class="role-chip" data-tag="Assassin">암살자</button>
-                <button type="button" class="role-chip" data-tag="Marksman">원딜</button>
-                <button type="button" class="role-chip" data-tag="Support">서폿</button>
+                <button type="button" class="role-chip" data-tag="Marksman">원거리</button>
+                <button type="button" class="role-chip" data-tag="Support">서포터</button>
                 <button type="button" class="role-chip" data-tag="Tank">탱커</button>
               </div>
 
@@ -590,6 +597,7 @@
           <input type="text" id="roster-input-name" placeholder="이름 (예: 남경민)" maxlength="20" required />
           <input type="text" id="roster-input-riot" placeholder="롤 닉네임#태그 (예: 과거에 사는 사람#3333)" maxlength="40" />
           <select id="roster-input-tier"></select>
+          <input type="number" id="roster-input-mmr" min="0" max="5000" step="10" placeholder="점수" title="세부 레이팅 점수" />
           <select id="roster-input-sig" title="원챔/시그니처 챔피언 (피어리스 자동 배치 및 면제)">
             <option value="">시그니처 없음</option>
           </select>

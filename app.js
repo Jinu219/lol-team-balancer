@@ -3,11 +3,11 @@
 // =========================================================
 
 const LANES = [
-  { id: 'TOP', label: '탑', short: '탑', icon: '🛡️' },
-  { id: 'JGL', label: '정글', short: '정글', icon: '🌲' },
-  { id: 'MID', label: '미드', short: '미드', icon: '⚡' },
-  { id: 'ADC', label: '원딜', short: '원딜', icon: '🏹' },
-  { id: 'SUP', label: '서폿', short: '서폿', icon: '💫' },
+  { id: 'TOP', label: 'TOP', short: 'TOP', icon: '' },
+  { id: 'JGL', label: 'JUG', short: 'JUG', icon: '' },
+  { id: 'MID', label: 'MID', short: 'MID', icon: '' },
+  { id: 'ADC', label: 'ADC', short: 'ADC', icon: '' },
+  { id: 'SUP', label: 'SUP', short: 'SUP', icon: '' },
 ];
 
 const LANE_MAP = Object.fromEntries(LANES.map((l, idx) => [l.id, { ...l, idx }]));
@@ -270,6 +270,7 @@ const els = {
   rosterInputName: document.getElementById('roster-input-name'),
   rosterInputRiot: document.getElementById('roster-input-riot'),
   rosterInputTier: document.getElementById('roster-input-tier'),
+  rosterInputMmr: document.getElementById('roster-input-mmr'),
   rosterInputSig: document.getElementById('roster-input-sig'),
   rosterInputExempt: document.getElementById('roster-input-exempt'),
   rosterList: document.getElementById('roster-list'),
@@ -866,7 +867,7 @@ function createPair(idA, idB, { silent = false } = {}) {
   state.pairs.push({ id: uid('pair_'), a: idA, b: idB });
 
   if (!silent) {
-    showToast(`⚖️ ${pA.name} ↔ ${pB.name} 맞밸 페어로 묶었습니다!`, 'success');
+    showToast(`${pA.name} - ${pB.name} 맞밸 페어로 묶었습니다!`, 'success');
   }
   return true;
 }
@@ -1008,7 +1009,7 @@ function parseBulkLine(line) {
 
   const roleMap = {
     '탑': 'TOP', top: 'TOP',
-    '정글': 'JGL', jg: 'JGL', jgl: 'JGL', jungle: 'JGL',
+    '정글': 'JGL', jg: 'JGL', jgl: 'JGL', jug: 'JGL', jungle: 'JGL',
     '미드': 'MID', mid: 'MID',
     '원딜': 'ADC', 원: 'ADC', 바텀: 'ADC', adc: 'ADC', bot: 'ADC',
     '서폿': 'SUP', 서포터: 'SUP', sup: 'SUP', supp: 'SUP', support: 'SUP',
@@ -1636,7 +1637,7 @@ function runRoll({ rerollUnfixedOnly = false } = {}) {
   renderArena();
 
   if (rerollUnfixedOnly) {
-    showToast('고정(📌)된 자리를 제외하고 다시 추첨했습니다.', 'success');
+    showToast('고정된 자리를 제외하고 다시 추첨했습니다.', 'success');
   } else if (result.mode === 'PAIR_MATCH') {
     const msg =
       result.metrics.totalPairs > 0
@@ -1698,6 +1699,16 @@ function renderSettings() {
   renderSyncStatusUI();
 }
 
+function getPairColorMap(pairsList = state.pairs) {
+  const map = new Map();
+  pairsList.forEach((pair, idx) => {
+    const colorIdx = idx % 5;
+    map.set(pair.a, { pair, colorIdx, partnerId: pair.b });
+    map.set(pair.b, { pair, colorIdx, partnerId: pair.a });
+  });
+  return map;
+}
+
 function renderPairPanel() {
   const activePlayers = getActivePlayers();
   const activePairs = getActivePairs();
@@ -1727,18 +1738,20 @@ function renderPairPanel() {
   }
 
   if (state.pairs.length === 0) {
-    els.pairList.innerHTML = `<div class="pair-empty-hint">위 명단에서 <strong>⚖️ 맞밸</strong> 버튼을 누르거나 위 드롭다운에서 두 명을 묶으면 <strong>무조건 상대 팀</strong>으로 나뉩니다.</div>`;
+    els.pairList.innerHTML = `<div class="pair-empty-hint">위 명단에서 <strong>맞밸</strong> 버튼을 누르거나 위 드롭다운에서 두 명을 묶으면 <strong>같은 색상</strong>으로 표시되며 무조건 상대 팀으로 나뉩니다.</div>`;
     return;
   }
 
   els.pairList.innerHTML = state.pairs
-    .map((pair) => {
+    .map((pair, idx) => {
       const pA = byId[pair.a];
       const pB = byId[pair.b];
       if (!pA || !pB) return '';
+      const colorIdx = idx % 5;
       const inactiveNote = pA.active === false || pB.active === false ? ' (불참 포함)' : '';
       return `
-        <div class="pair-chip">
+        <div class="pair-chip pair-color-${colorIdx}">
+          <span class="pair-color-swatch"></span>
           <span>${escapeHtml(pA.name)}</span>
           <span class="pair-chip-vs">VS</span>
           <span>${escapeHtml(pB.name)}${inactiveNote}</span>
@@ -1764,7 +1777,7 @@ function renderPlayerList() {
     const srcPlayer = state.players.find((p) => p.id === state.pairingSourceId);
     if (srcPlayer) {
       els.pairingBanner.classList.remove('hidden');
-      els.pairingBannerText.innerHTML = `⚖️ <strong>${escapeHtml(srcPlayer.name)}</strong> 의 맞밸 상대를 명단에서 클릭하세요`;
+      els.pairingBannerText.innerHTML = `<strong>${escapeHtml(srcPlayer.name)}</strong> 의 맞밸 상대를 명단에서 클릭하세요`;
     } else {
       state.pairingSourceId = null;
       els.pairingBanner.classList.add('hidden');
@@ -1781,13 +1794,14 @@ function renderPlayerList() {
 
   els.playerListEmpty.classList.add('hidden');
   const byId = Object.fromEntries(state.players.map((p) => [p.id, p]));
+  const pairColorMap = getPairColorMap();
 
   els.playerList.innerHTML = state.players
     .map((p, idx) => {
       const isFixed = p.fixTeam !== 'NONE' || p.fixLane !== 'NONE';
       const isBench = p.active === false;
-      const partnerId = getPartnerId(p.id);
-      const partner = partnerId ? byId[partnerId] : null;
+      const pairInfo = pairColorMap.get(p.id) || null;
+      const partner = pairInfo ? byId[pairInfo.partnerId] : null;
       const isPairingSource = state.pairingSourceId === p.id;
       const isPairingTarget = Boolean(state.pairingSourceId && state.pairingSourceId !== p.id);
 
@@ -1802,40 +1816,34 @@ function renderPlayerList() {
 
       const teamFixClass = p.fixTeam === 'BLUE' ? 'active-blue' : p.fixTeam === 'RED' ? 'active-red' : '';
       const laneFixClass = p.fixLane !== 'NONE' ? 'active-lane' : '';
-      const sigRule = getPlayerSignatureRule(p.name);
-      const sigChamp = sigRule ? CHAMPION_MAP[sigRule.champId] : null;
-      const sigBadge = sigChamp
-        ? `<span class="sig-mini-pill" title="시그니처 챔피언: ${escapeHtml(sigChamp.name)}${sigRule.exempt ? ' (피어리스 면제)' : ''}">${escapeHtml(sigChamp.name)}</span>`
-        : '';
 
       let pairBtnLabel = '맞밸';
       let pairBtnClass = '';
       let pairBtnTitle = '맞밸 상대 지정하기';
       if (isPairingSource) {
-        pairBtnLabel = '선택 중...';
+        pairBtnLabel = '선택 중';
         pairBtnClass = 'picking';
         pairBtnTitle = '클릭하면 선택 취소';
-      } else if (partner) {
-        pairBtnLabel = `VS ${escapeHtml(partner.name)}`;
-        pairBtnClass = 'paired';
-        pairBtnTitle = `${partner.name}님과 맞밸 중 (클릭하면 해제)`;
+      } else if (partner && pairInfo) {
+        pairBtnLabel = `<span class="pair-color-swatch"></span>맞밸`;
+        pairBtnClass = `paired pair-color-${pairInfo.colorIdx}`;
+        pairBtnTitle = `${partner.name}님과 같은 색 맞밸 중 (클릭하면 해제)`;
       }
 
+      const pairItemClass = pairInfo ? `is-paired pair-color-${pairInfo.colorIdx}` : '';
       const nickHint = getPlayerNickHint(p.name);
       const nickPillHtml = nickHint
         ? `<span class="roster-nick-pill" title="롤 닉네임: ${escapeHtml(getRosterMemberByName(p.name)?.riotId || nickHint)}">${escapeHtml(nickHint)}</span>`
         : '';
 
       return `
-        <div class="player-item ${isFixed ? 'is-fixed' : ''} ${isBench ? 'is-bench' : ''} ${isPairingSource ? 'is-pairing-source' : ''} ${isPairingTarget ? 'is-pairing-target' : ''}" data-id="${p.id}">
+        <div class="player-item ${isFixed ? 'is-fixed' : ''} ${pairItemClass} ${isBench ? 'is-bench' : ''} ${isPairingSource ? 'is-pairing-source' : ''} ${isPairingTarget ? 'is-pairing-target' : ''}" data-id="${p.id}">
           <div class="player-top-row">
             <input type="checkbox" title="이번 게임 참가 여부" data-action="toggle-active" data-id="${p.id}" ${!isBench ? 'checked' : ''} />
             <span class="player-index">${idx + 1}</span>
             <input type="text" class="player-name-input" data-action="edit-name" data-id="${p.id}" value="${escapeHtml(p.name)}" maxlength="20" />
             ${nickPillHtml}
-            ${sigBadge}
             <select class="player-tier-select tier-only" data-action="edit-tier" data-id="${p.id}">${tierOptions}</select>
-            <input type="number" class="player-mmr-input tier-only" data-action="edit-mmr" data-id="${p.id}" value="${p.mmr}" min="0" max="5000" step="25" />
             <button type="button" class="pair-btn ${pairBtnClass}" data-action="pair-toggle" data-id="${p.id}" title="${pairBtnTitle}">${pairBtnLabel}</button>
             <button type="button" class="btn-icon danger" data-action="remove" data-id="${p.id}" title="삭제">✕</button>
           </div>
@@ -1928,6 +1936,8 @@ function renderArena() {
     `;
   }
 
+  const pairColorMap = getPairColorMap();
+
   // Board rows
   const renderCard = (player, teamKey, laneIdx) => {
     const lane = LANES[laneIdx];
@@ -1962,9 +1972,11 @@ function renderArena() {
       : '선호: 무관';
     const nickHint = getPlayerNickHint(cleanName);
     const riotFull = getRosterMemberByName(cleanName)?.riotId || '';
+    const pairInfo = pairColorMap.get(player.id) || null;
+    const pairSlotCls = pairInfo ? `is-paired-slot pair-color-${pairInfo.colorIdx}` : '';
 
     return `
-      <div class="slot-card ${teamKey} ${isSelected ? 'selected' : ''} ${isFixedExact || isFixedPartial ? 'fixed' : ''}"
+      <div class="slot-card ${teamKey} ${pairSlotCls} ${isSelected ? 'selected' : ''} ${isFixedExact || isFixedPartial ? 'fixed' : ''}"
            data-team="${teamKey}" data-lane-idx="${laneIdx}">
         <div class="slot-top">
           <div class="slot-name-wrap">
@@ -1994,9 +2006,11 @@ function renderArena() {
 
   const rowsHtml = LANES.map((lane, idx) => {
     const isPaired = metrics.lanePaired[idx];
+    const bPair = pairColorMap.get(blue[idx]?.id);
+    const pairColorCls = bPair ? `pair-color-${bPair.colorIdx}` : '';
     let centerSubHtml = '';
     if (hideTier) {
-      centerSubHtml = isPaired ? `<span class="lane-pair-badge">⚖️ 맞밸</span>` : '';
+      centerSubHtml = isPaired ? `<span class="lane-pair-badge ${pairColorCls}"><span class="pair-color-swatch"></span>맞밸</span>` : '';
     } else {
       const diff = metrics.laneDiffs[idx];
       const diffClass = diff <= 80 ? 'even' : diff <= 200 ? 'mid' : 'gap';
@@ -2007,7 +2021,7 @@ function renderArena() {
       <div class="lane-row">
         ${renderCard(blue[idx], 'blue', idx)}
         <div class="lane-center">
-          <div class="lane-badge">${lane.icon} ${lane.label}</div>
+          <div class="lane-badge">${lane.label}</div>
           ${centerSubHtml}
         </div>
         ${renderCard(red[idx], 'red', idx)}
@@ -2028,9 +2042,9 @@ function renderArena() {
     const targetTeamLabel = state.selectedSlot.team === 'blue' ? '블루' : '레드';
     const targetLaneLabel = LANES[state.selectedSlot.laneIdx].label;
     const targetName = match[state.selectedSlot.team][state.selectedSlot.laneIdx].name;
-    els.swapHint.innerHTML = `🔄 <strong>[${targetTeamLabel} ${targetLaneLabel}] ${escapeHtml(targetName)}</strong> 선택됨 — 바꿀 다른 선수 카드를 클릭하세요. (같은 카드를 누르면 취소)`;
+    els.swapHint.innerHTML = `<strong>[${targetTeamLabel} ${targetLaneLabel}] ${escapeHtml(targetName)}</strong> 선택됨 — 바꿀 다른 선수 카드를 클릭하세요. (같은 카드를 누르면 취소)`;
   } else {
-    els.swapHint.innerHTML = `💡 카드를 클릭한 뒤 다른 카드를 클릭하면 <strong>수동 자리 교체</strong>, 📌 버튼을 누르면 <strong>그 자리 고정(Fix)</strong>됩니다.`;
+    els.swapHint.innerHTML = `카드를 클릭한 뒤 다른 카드를 클릭하면 <strong>수동 자리 교체</strong>, 고정 버튼을 누르면 <strong>그 자리 고정(Fix)</strong>됩니다.`;
   }
 
   if (state.history.length > 1) {
@@ -2056,6 +2070,9 @@ function initRosterFormOptions() {
     els.rosterInputTier.innerHTML = TIERS.map(
       (t) => `<option value="${t.id}" ${t.id === 'TIER_2' ? 'selected' : ''}>${t.label}</option>`
     ).join('');
+  }
+  if (els.rosterInputMmr && !els.rosterInputMmr.value) {
+    els.rosterInputMmr.value = TIER_MAP[els.rosterInputTier?.value || 'TIER_2']?.mmr || 1300;
   }
   if (els.rosterInputSig && els.rosterInputSig.options.length <= 1) {
     els.rosterInputSig.innerHTML =
@@ -2303,19 +2320,25 @@ function renderRightTabs() {
     els.teamHeaderActions.classList.toggle('hidden', isRecordsView);
   }
 
-  const activeTab = state.fearless.activeTab === 'fearless' ? 'fearless' : 'arena';
-  els.rightTabs.querySelectorAll('.right-tab').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.tab === activeTab);
-  });
-  els.tabArena.classList.toggle('hidden', activeTab !== 'arena');
-  els.tabFearless.classList.toggle('hidden', activeTab !== 'fearless');
+  const isNormalPage = document.body?.dataset?.lolMode === 'normal';
+  const activeTab = !isNormalPage && state.fearless.activeTab === 'fearless' ? 'fearless' : 'arena';
+  if (els.rightTabs) {
+    els.rightTabs.querySelectorAll('.right-tab').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tab === activeTab);
+    });
+  }
+  if (els.tabArena) els.tabArena.classList.toggle('hidden', activeTab !== 'arena');
+  if (els.tabFearless) els.tabFearless.classList.toggle('hidden', activeTab !== 'fearless');
 
   const priorExcluded = getPriorExcludedMap(state.fearless.currentGameIdx);
-  els.fearlessTabBadge.textContent = `${state.fearless.currentGameIdx + 1}/${state.fearless.totalGames}게임 · 제외 ${priorExcluded.size}`;
-  els.recordsTabBadge.textContent = `${state.records.length}경기`;
+  if (els.fearlessTabBadge) {
+    els.fearlessTabBadge.textContent = `${state.fearless.currentGameIdx + 1}/${state.fearless.totalGames}게임 · 제외 ${priorExcluded.size}`;
+  }
+  if (els.recordsTabBadge) els.recordsTabBadge.textContent = `${state.records.length}경기`;
 }
 
 function renderFearless() {
+  if (!els.tabFearless) return;
   const f = state.fearless;
   const gameIdx = f.currentGameIdx;
   const game = f.games[gameIdx];
@@ -2360,8 +2383,8 @@ function renderFearless() {
       .filter(Boolean);
     els.fearlessExemptPill.textContent =
       exemptNames.length > 0
-        ? `⭐ 면제 ${exemptNames.length}개: ${exemptNames.join(', ')} (클릭 설정)`
-        : '⭐ 면제 챔피언 없음 (클릭 설정)';
+        ? `면제 ${exemptNames.length}개: ${exemptNames.join(', ')} (클릭 설정)`
+        : '면제 챔피언 없음 (클릭 설정)';
     els.fearlessExemptPill.classList.remove('hidden');
   }
 
@@ -2409,7 +2432,7 @@ function renderFearless() {
       const playerName = names?.[laneIdx];
       const isSelected = f.selectedSlot.team === teamKey && f.selectedSlot.laneIdx === laneIdx;
       const isConflict = Boolean(champId && priorExcluded.has(champId));
-      const slotLabel = playerName ? `${lane.icon} ${lane.label} · ${escapeHtml(playerName)}` : `${lane.icon} ${lane.label}`;
+      const slotLabel = playerName ? `${lane.label} · ${escapeHtml(playerName)}` : `${lane.label}`;
 
       return `
         <div class="fearless-slot ${isSelected ? 'active' : ''} ${champ ? 'filled' : ''} ${isConflict ? 'conflict' : ''}"
@@ -2418,13 +2441,13 @@ function renderFearless() {
             ${
               champ
                 ? `<img class="fearless-slot-avatar" src="${getChampionIconUrl(champ.id)}" alt="${escapeHtml(champ.name)}" loading="lazy" />`
-                : `<div class="fearless-slot-avatar-empty">${lane.icon}</div>`
+                : `<div class="fearless-slot-avatar-empty">${lane.short}</div>`
             }
             <div class="fearless-slot-meta">
               <span class="fearless-slot-lane">${slotLabel}</span>
               <span class="fearless-slot-champ ${champ ? '' : 'empty'}">
                 ${champ ? escapeHtml(champ.name) : '챔피언 선택 대기...'}
-                ${isConflict ? ' ⚠️(이전 게임 중복)' : ''}
+                ${isConflict ? ' (이전 게임 중복)' : ''}
               </span>
             </div>
           </div>
@@ -2833,8 +2856,8 @@ function bindEvents() {
     if (hideTier) {
       const header =
         mode === 'PAIR_MATCH'
-          ? `⚔️ [LoL 5v5 내전 대진표] (직접 맞밸 ${metrics.pairsSplit}/${metrics.totalPairs}쌍)`
-          : `⚔️ [LoL 5v5 내전 대진표] (완전 랜덤)`;
+          ? `[LoL 5v5 내전 대진표] (직접 맞밸 ${metrics.pairsSplit}/${metrics.totalPairs}쌍)`
+          : `[LoL 5v5 내전 대진표] (완전 랜덤)`;
       lines = [
         header,
         `🔵 BLUE vs 🔴 RED`,
@@ -2842,13 +2865,13 @@ function bindEvents() {
         ...LANES.map((lane, i) => {
           const b = blue[i];
           const r = red[i];
-          const pairMark = metrics.lanePaired[i] ? ' [⚖️ 맞밸]' : '';
-          return `${lane.icon} ${lane.label} | ${b.name} vs ${r.name}${pairMark}`;
+          const pairMark = metrics.lanePaired[i] ? ' [맞밸]' : '';
+          return `${lane.label} | ${b.name} vs ${r.name}${pairMark}`;
         }),
       ];
     } else {
       lines = [
-        `⚔️ [LoL 5v5 내전 대진표] (밸런스 ${metrics.grade} · 총합차 ${metrics.teamDiff})`,
+        `[LoL 5v5 내전 대진표] (밸런스 ${metrics.grade} · 총합차 ${metrics.teamDiff})`,
         `🔵 BLUE (${metrics.blueTotal} / 평균 ${metrics.blueAvg}) vs 🔴 RED (${metrics.redTotal} / 평균 ${metrics.redAvg})`,
         '',
         ...LANES.map((lane, i) => {
@@ -2856,7 +2879,7 @@ function bindEvents() {
           const r = red[i];
           const bTier = (TIER_MAP[b.tier] || TIER_MAP['UNRANKED']).short;
           const rTier = (TIER_MAP[r.tier] || TIER_MAP['UNRANKED']).short;
-          return `${lane.icon} ${lane.label} | ${b.name}(${bTier}/${b.mmr}) vs ${r.name}(${rTier}/${r.mmr}) [차이 ${metrics.laneDiffs[i]}]`;
+          return `${lane.label} | ${b.name}(${bTier}/${b.mmr}) vs ${r.name}(${rTier}/${r.mmr}) [차이 ${metrics.laneDiffs[i]}]`;
         }),
       ];
     }
@@ -3036,6 +3059,13 @@ function bindEvents() {
   // Roster Modal
   let editingRosterId = null;
 
+  if (els.rosterInputTier && els.rosterInputMmr) {
+    els.rosterInputTier.addEventListener('change', () => {
+      const t = TIER_MAP[els.rosterInputTier.value];
+      if (t) els.rosterInputMmr.value = t.mmr;
+    });
+  }
+
   if (els.rosterAddForm) {
     els.rosterAddForm.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -3047,6 +3077,8 @@ function bindEvents() {
       const riotIdVal = (els.rosterInputRiot?.value || '').trim();
       const tierId = els.rosterInputTier?.value || 'TIER_2';
       const tierObj = TIER_MAP[tierId] || TIER_MAP['TIER_2'];
+      const parsedMmr = parseInt(els.rosterInputMmr?.value, 10);
+      const finalMmr = Number.isFinite(parsedMmr) && parsedMmr >= 0 ? parsedMmr : tierObj.mmr;
       const sigId = els.rosterInputSig?.value || '';
       const exempt = Boolean(els.rosterInputExempt?.checked);
 
@@ -3070,7 +3102,7 @@ function bindEvents() {
         target.riotId = riotIdVal;
         target.aliases = parseAliasesList(preservedAliases);
         target.tier = tierObj.id;
-        target.mmr = tierObj.mmr;
+        target.mmr = finalMmr;
         target.signatureChampId = sigId;
         target.fearlessExempt = exempt;
         showToast(`${cleanName} 멤버 정보를 업데이트했습니다.`, 'success');
@@ -3082,7 +3114,7 @@ function bindEvents() {
           riotId: riotIdVal,
           aliases: [],
           tier: tierObj.id,
-          mmr: tierObj.mmr,
+          mmr: finalMmr,
           roles: [],
           laneTiers: {},
           signatureChampId: sigId,
@@ -3098,13 +3130,14 @@ function bindEvents() {
         if (targetKeys.has(normalizeNameKey(p.name))) {
           p.name = cleanName;
           p.tier = tierObj.id;
-          p.mmr = tierObj.mmr;
+          p.mmr = finalMmr;
         }
       });
 
       editingRosterId = null;
       if (els.rosterInputName) els.rosterInputName.value = '';
       if (els.rosterInputRiot) els.rosterInputRiot.value = '';
+      if (els.rosterInputMmr) els.rosterInputMmr.value = TIER_MAP[els.rosterInputTier?.value || 'TIER_2']?.mmr || 1300;
       if (els.rosterInputSig) els.rosterInputSig.value = '';
       if (els.rosterInputExempt) els.rosterInputExempt.checked = true;
       saveState();
@@ -3169,6 +3202,7 @@ function bindEvents() {
       if (els.rosterInputName) els.rosterInputName.value = member.name;
       if (els.rosterInputRiot) els.rosterInputRiot.value = member.riotId || '';
       if (els.rosterInputTier) els.rosterInputTier.value = member.tier || 'TIER_2';
+      if (els.rosterInputMmr) els.rosterInputMmr.value = Number.isFinite(Number(member.mmr)) ? member.mmr : (TIER_MAP[member.tier]?.mmr || 1300);
       if (els.rosterInputSig) els.rosterInputSig.value = member.signatureChampId || '';
       if (els.rosterInputExempt) els.rosterInputExempt.checked = member.fearlessExempt !== false;
       els.rosterInputName?.focus();
@@ -3307,7 +3341,7 @@ function bindEvents() {
       await sendDiscordWebhook({
         embeds: [
           {
-            title: '✅ 내전 팀 밸런서 Discord 웹훅 연결 완료',
+            title: '내전 팀 밸런서 Discord 웹훅 연결 완료',
             description: '이제 5v5 대진표, 하드 피어리스 제외 목록, 경기 MVP 결과를 바로 전송할 수 있습니다.',
             color: 2447295,
           },
@@ -3340,32 +3374,42 @@ function bindEvents() {
   }
 
   // Right Panel Tabs & Hard Fearless Events
-  els.rightTabs.addEventListener('click', (e) => {
-    const tabBtn = e.target.closest('[data-tab]');
-    if (!tabBtn) return;
-    state.fearless.activeTab = tabBtn.dataset.tab === 'fearless' ? 'fearless' : 'arena';
-    saveState();
-    renderRightTabs();
-  });
+  if (els.rightTabs) {
+    els.rightTabs.addEventListener('click', (e) => {
+      const tabBtn = e.target.closest('[data-tab]');
+      if (!tabBtn) return;
+      state.fearless.activeTab = tabBtn.dataset.tab === 'fearless' ? 'fearless' : 'arena';
+      saveState();
+      renderRightTabs();
+    });
+  }
 
-  els.btnSendToFearless.addEventListener('click', () => {
-    syncArenaNamesToCurrentFearlessGame({ switchTab: true });
-  });
+  if (els.btnSendToFearless) {
+    els.btnSendToFearless.addEventListener('click', () => {
+      syncArenaNamesToCurrentFearlessGame({ switchTab: true });
+    });
+  }
 
-  els.btnFearlessSyncNames.addEventListener('click', () => {
-    syncArenaNamesToCurrentFearlessGame({ switchTab: false });
-  });
+  if (els.btnFearlessSyncNames) {
+    els.btnFearlessSyncNames.addEventListener('click', () => {
+      syncArenaNamesToCurrentFearlessGame({ switchTab: false });
+    });
+  }
 
-  els.fearlessBoGroup.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-games]');
-    if (!btn) return;
-    setFearlessTotalGames(btn.dataset.games);
-    showToast(`하드 피어리스 총 게임 수를 ${state.fearless.totalGames}게임으로 설정했습니다.`);
-  });
+  if (els.fearlessBoGroup) {
+    els.fearlessBoGroup.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-games]');
+      if (!btn) return;
+      setFearlessTotalGames(btn.dataset.games);
+      showToast(`하드 피어리스 총 게임 수를 ${state.fearless.totalGames}게임으로 설정했습니다.`);
+    });
+  }
 
-  els.fearlessCustomCount.addEventListener('change', () => {
-    setFearlessTotalGames(els.fearlessCustomCount.value);
-  });
+  if (els.fearlessCustomCount) {
+    els.fearlessCustomCount.addEventListener('change', () => {
+      setFearlessTotalGames(els.fearlessCustomCount.value);
+    });
+  }
 
   if (els.fearlessExemptPill) {
     els.fearlessExemptPill.addEventListener('click', () => {
@@ -3416,161 +3460,183 @@ function bindEvents() {
     });
   }
 
-  els.fearlessGameTabs.addEventListener('click', (e) => {
-    const tab = e.target.closest('[data-game-idx]');
-    if (!tab) return;
-    state.fearless.currentGameIdx = parseInt(tab.dataset.gameIdx, 10) || 0;
-    state.fearless.selectedSlot = { team: 'blue', laneIdx: 0 };
-    saveState();
-    renderRightTabs();
-    renderFearless();
-  });
-
-  els.btnFearlessClearGame.addEventListener('click', () => {
-    const g = state.fearless.games[state.fearless.currentGameIdx];
-    g.blue = [null, null, null, null, null];
-    g.red = [null, null, null, null, null];
-    state.fearless.selectedSlot = { team: 'blue', laneIdx: 0 };
-    saveState();
-    renderRightTabs();
-    renderFearless();
-    showToast(`${state.fearless.currentGameIdx + 1}게임 픽을 모두 비웠습니다.`);
-  });
-
-  els.btnFearlessNextGame.addEventListener('click', () => {
-    if (state.fearless.currentGameIdx < state.fearless.totalGames - 1) {
-      state.fearless.currentGameIdx++;
+  if (els.fearlessGameTabs) {
+    els.fearlessGameTabs.addEventListener('click', (e) => {
+      const tab = e.target.closest('[data-game-idx]');
+      if (!tab) return;
+      state.fearless.currentGameIdx = parseInt(tab.dataset.gameIdx, 10) || 0;
       state.fearless.selectedSlot = { team: 'blue', laneIdx: 0 };
       saveState();
       renderRightTabs();
       renderFearless();
-    }
-  });
+    });
+  }
 
-  els.btnFearlessCopy.addEventListener('click', async () => {
-    const gameIdx = state.fearless.currentGameIdx;
-    const priorExcluded = getPriorExcludedMap(gameIdx);
-    const lines = [
-      `🔥 [하드 피어리스 ${gameIdx + 1}/${state.fearless.totalGames}게임 기준]`,
-    ];
-
-    if (priorExcluded.size === 0) {
-      lines.push('🚫 픽 제외 챔피언: 없음');
-    } else {
-      const grouped = new Map();
-      for (const [cid, info] of priorExcluded.entries()) {
-        const c = CHAMPION_MAP[cid];
-        if (!c) continue;
-        if (!grouped.has(info.gameNum)) grouped.set(info.gameNum, []);
-        grouped.get(info.gameNum).push(c.name);
-      }
-      lines.push(`🚫 픽 제외 챔피언 (${priorExcluded.size}명):`);
-      for (const [gNum, names] of grouped.entries()) {
-        lines.push(`- ${gNum}게임: ${names.join(', ')}`);
-      }
-    }
-
-    const cur = state.fearless.games[gameIdx];
-    const bPicks = cur.blue.map((cid, i) => `${LANES[i].short}:${cid ? CHAMPION_MAP[cid]?.name : '-'}`).join(' / ');
-    const rPicks = cur.red.map((cid, i) => `${LANES[i].short}:${cid ? CHAMPION_MAP[cid]?.name : '-'}`).join(' / ');
-    lines.push('', `🔵 BLUE: ${bPicks}`, `🔴 RED: ${rPicks}`);
-
-    try {
-      await navigator.clipboard.writeText(lines.join('\n'));
-      showToast('피어리스 제외 챔피언 목록이 복사되었습니다!', 'success');
-    } catch (_) {
-      showToast('클립보드 복사에 실패했습니다.', 'error');
-    }
-  });
-
-  els.fearlessSlotsGrid.addEventListener('click', (e) => {
-    const clearBtn = e.target.closest('[data-clear-slot]');
-    if (clearBtn) {
-      e.stopPropagation();
-      const team = clearBtn.dataset.fearlessTeam;
-      const laneIdx = parseInt(clearBtn.dataset.fearlessLane, 10);
-      state.fearless.games[state.fearless.currentGameIdx][team][laneIdx] = null;
-      state.fearless.selectedSlot = { team, laneIdx };
+  if (els.btnFearlessClearGame) {
+    els.btnFearlessClearGame.addEventListener('click', () => {
+      const g = state.fearless.games[state.fearless.currentGameIdx];
+      g.blue = [null, null, null, null, null];
+      g.red = [null, null, null, null, null];
+      state.fearless.selectedSlot = { team: 'blue', laneIdx: 0 };
       saveState();
       renderRightTabs();
       renderFearless();
-      return;
-    }
+      showToast(`${state.fearless.currentGameIdx + 1}게임 픽을 모두 비웠습니다.`);
+    });
+  }
 
-    const slot = e.target.closest('[data-fearless-team]');
-    if (!slot) return;
-    const team = slot.dataset.fearlessTeam;
-    const laneIdx = parseInt(slot.dataset.fearlessLane, 10);
-    state.fearless.selectedSlot = { team, laneIdx };
-    renderFearless();
-  });
+  if (els.btnFearlessNextGame) {
+    els.btnFearlessNextGame.addEventListener('click', () => {
+      if (state.fearless.currentGameIdx < state.fearless.totalGames - 1) {
+        state.fearless.currentGameIdx++;
+        state.fearless.selectedSlot = { team: 'blue', laneIdx: 0 };
+        saveState();
+        renderRightTabs();
+        renderFearless();
+      }
+    });
+  }
 
-  els.fearlessSearch.addEventListener('input', () => {
-    state.fearless.search = els.fearlessSearch.value;
-    renderFearless();
-  });
+  if (els.btnFearlessCopy) {
+    els.btnFearlessCopy.addEventListener('click', async () => {
+      const gameIdx = state.fearless.currentGameIdx;
+      const priorExcluded = getPriorExcludedMap(gameIdx);
+      const lines = [
+        `[하드 피어리스 ${gameIdx + 1}/${state.fearless.totalGames}게임 기준]`,
+      ];
 
-  els.btnFearlessSearchClear.addEventListener('click', () => {
-    state.fearless.search = '';
-    els.fearlessSearch.value = '';
-    els.fearlessSearch.focus();
-    renderFearless();
-  });
+      if (priorExcluded.size === 0) {
+        lines.push('픽 제외 챔피언: 없음');
+      } else {
+        const grouped = new Map();
+        for (const [cid, info] of priorExcluded.entries()) {
+          const c = CHAMPION_MAP[cid];
+          if (!c) continue;
+          if (!grouped.has(info.gameNum)) grouped.set(info.gameNum, []);
+          grouped.get(info.gameNum).push(c.name);
+        }
+        lines.push(`픽 제외 챔피언 (${priorExcluded.size}명):`);
+        for (const [gNum, names] of grouped.entries()) {
+          lines.push(`- ${gNum}게임: ${names.join(', ')}`);
+        }
+      }
 
-  els.fearlessTagFilters.addEventListener('click', (e) => {
-    const chip = e.target.closest('[data-tag]');
-    if (!chip) return;
-    state.fearless.tagFilter = chip.dataset.tag;
-    saveState();
-    renderFearless();
-  });
+      const cur = state.fearless.games[gameIdx];
+      const bPicks = cur.blue.map((cid, i) => `${LANES[i].short}:${cid ? CHAMPION_MAP[cid]?.name : '-'}`).join(' / ');
+      const rPicks = cur.red.map((cid, i) => `${LANES[i].short}:${cid ? CHAMPION_MAP[cid]?.name : '-'}`).join(' / ');
+      lines.push('', `🔵 BLUE: ${bPicks}`, `🔴 RED: ${rPicks}`);
 
-  els.chkFearlessHideBanned.addEventListener('change', () => {
-    state.fearless.hideBanned = els.chkFearlessHideBanned.checked;
-    saveState();
-    renderFearless();
-  });
+      try {
+        await navigator.clipboard.writeText(lines.join('\n'));
+        showToast('피어리스 제외 챔피언 목록이 복사되었습니다!', 'success');
+      } catch (_) {
+        showToast('클립보드 복사에 실패했습니다.', 'error');
+      }
+    });
+  }
 
-  els.fearlessChampGrid.addEventListener('click', (e) => {
-    const tile = e.target.closest('[data-champ-id]');
-    if (!tile || tile.disabled) return;
-    const champId = tile.dataset.champId;
-    const champ = CHAMPION_MAP[champId];
-    if (!champ) return;
+  if (els.fearlessSlotsGrid) {
+    els.fearlessSlotsGrid.addEventListener('click', (e) => {
+      const clearBtn = e.target.closest('[data-clear-slot]');
+      if (clearBtn) {
+        e.stopPropagation();
+        const team = clearBtn.dataset.fearlessTeam;
+        const laneIdx = parseInt(clearBtn.dataset.fearlessLane, 10);
+        state.fearless.games[state.fearless.currentGameIdx][team][laneIdx] = null;
+        state.fearless.selectedSlot = { team, laneIdx };
+        saveState();
+        renderRightTabs();
+        renderFearless();
+        return;
+      }
 
-    const f = state.fearless;
-    const gameIdx = f.currentGameIdx;
-    const game = f.games[gameIdx];
-    const priorExcluded = getPriorExcludedMap(gameIdx);
+      const slot = e.target.closest('[data-fearless-team]');
+      if (!slot) return;
+      const team = slot.dataset.fearlessTeam;
+      const laneIdx = parseInt(slot.dataset.fearlessLane, 10);
+      state.fearless.selectedSlot = { team, laneIdx };
+      renderFearless();
+    });
+  }
 
-    if (priorExcluded.has(champId)) {
-      const info = priorExcluded.get(champId);
-      showToast(`${champ.name}은(는) ${info.gameNum}게임에 이미 픽되어 제외되었습니다.`, 'error');
-      return;
-    }
+  if (els.fearlessSearch) {
+    els.fearlessSearch.addEventListener('input', () => {
+      state.fearless.search = els.fearlessSearch.value;
+      renderFearless();
+    });
+  }
 
-    // Prevent duplicate pick within the same game (move from previous slot if re-picked)
-    for (let i = 0; i < 5; i++) {
-      if (game.blue[i] === champId) game.blue[i] = null;
-      if (game.red[i] === champId) game.red[i] = null;
-    }
+  if (els.btnFearlessSearchClear) {
+    els.btnFearlessSearchClear.addEventListener('click', () => {
+      state.fearless.search = '';
+      if (els.fearlessSearch) {
+        els.fearlessSearch.value = '';
+        els.fearlessSearch.focus();
+      }
+      renderFearless();
+    });
+  }
 
-    const { team, laneIdx } = f.selectedSlot;
-    game[team][laneIdx] = champId;
+  if (els.fearlessTagFilters) {
+    els.fearlessTagFilters.addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-tag]');
+      if (!chip) return;
+      state.fearless.tagFilter = chip.dataset.tag;
+      saveState();
+      renderFearless();
+    });
+  }
 
-    // Auto-advance to next empty slot
-    f.selectedSlot = findNextEmptyFearlessSlot(game, team, laneIdx);
+  if (els.chkFearlessHideBanned) {
+    els.chkFearlessHideBanned.addEventListener('change', () => {
+      state.fearless.hideBanned = els.chkFearlessHideBanned.checked;
+      saveState();
+      renderFearless();
+    });
+  }
 
-    // Clear search input after quick pick for fast drafting
-    if (f.search) {
-      f.search = '';
-      els.fearlessSearch.value = '';
-    }
+  if (els.fearlessChampGrid) {
+    els.fearlessChampGrid.addEventListener('click', (e) => {
+      const tile = e.target.closest('[data-champ-id]');
+      if (!tile || tile.disabled) return;
+      const champId = tile.dataset.champId;
+      const champ = CHAMPION_MAP[champId];
+      if (!champ) return;
 
-    saveState();
-    renderRightTabs();
-    renderFearless();
-  });
+      const f = state.fearless;
+      const gameIdx = f.currentGameIdx;
+      const game = f.games[gameIdx];
+      const priorExcluded = getPriorExcludedMap(gameIdx);
+
+      if (priorExcluded.has(champId)) {
+        const info = priorExcluded.get(champId);
+        showToast(`${champ.name}은(는) ${info.gameNum}게임에 이미 픽되어 제외되었습니다.`, 'error');
+        return;
+      }
+
+      // Prevent duplicate pick within the same game (move from previous slot if re-picked)
+      for (let i = 0; i < 5; i++) {
+        if (game.blue[i] === champId) game.blue[i] = null;
+        if (game.red[i] === champId) game.red[i] = null;
+      }
+
+      const { team, laneIdx } = f.selectedSlot;
+      game[team][laneIdx] = champId;
+
+      // Auto-advance to next empty slot
+      f.selectedSlot = findNextEmptyFearlessSlot(game, team, laneIdx);
+
+      // Clear search input after quick pick for fast drafting
+      if (f.search) {
+        f.search = '';
+        if (els.fearlessSearch) els.fearlessSearch.value = '';
+      }
+
+      saveState();
+      renderRightTabs();
+      renderFearless();
+    });
+  }
 
   bindRecordsEvents();
 }
@@ -4413,7 +4479,7 @@ function renderQuickArenaRecordBox() {
     els.quickArenaRecordBox.innerHTML = `
       <div class="quick-arena-header">
         <div>
-          <h4>⚡ 대진표 1클릭 기록</h4>
+          <h4>대진표 1클릭 기록</h4>
           <p class="quick-arena-sub">5v5 대진표가 완성되면 여기서 승리 팀만 눌러 1초 만에 기록할 수 있습니다.</p>
         </div>
       </div>
@@ -4429,7 +4495,7 @@ function renderQuickArenaRecordBox() {
   els.quickArenaRecordBox.innerHTML = `
     <div class="quick-arena-header">
       <div>
-        <h4>⚡ 현재 5v5 대진표 1클릭 기록</h4>
+        <h4>현재 5v5 대진표 1클릭 기록</h4>
         <p class="quick-arena-sub">추첨된 10명 기준으로 승리 팀 버튼만 누르면 즉시 전적에 저장됩니다.</p>
       </div>
       <button type="button" id="btn-quick-arena-detail" class="btn btn-ghost btn-xs">세부 스탯 입력 →</button>
@@ -4465,7 +4531,7 @@ function renderRoflPreview() {
             const dmgK = p.damage !== null ? `${(p.damage / 1000).toFixed(1)}k` : '-';
             return `
               <div class="rofl-player-row">
-                <span class="rofl-lane-tag">${lane.icon}${lane.short}</span>
+                <span class="rofl-lane-tag">${lane.short}</span>
                 ${champ ? `<img src="${getChampionIconUrl(champ.id)}" alt="${escapeHtml(champ.name)}" title="${escapeHtml(champ.name)}" />` : `<div class="rofl-empty-icon">-</div>`}
                 <input
                   type="text"
@@ -4489,7 +4555,7 @@ function renderRoflPreview() {
         return `
           <div class="rofl-team-box ${teamKey}">
             <div class="rofl-team-head">
-              <span>${teamKey === 'blue' ? '🔵 BLUE' : '🔴 RED'} ${isWin ? '🏆 WIN' : ''}</span>
+              <span>${teamKey === 'blue' ? '🔵 BLUE' : '🔴 RED'} ${isWin ? 'WIN' : ''}</span>
               <span>드래곤 ${item.objectives?.[teamKey]?.dragons ?? 0} · 포탑 ${item.objectives?.[teamKey]?.turrets ?? 0}</span>
             </div>
             ${rowsHtml}
@@ -4513,13 +4579,13 @@ function renderRoflPreview() {
             </div>
             <div class="rofl-card-actions">
               <button type="button" class="btn btn-secondary btn-xs" data-rofl-action="swap-names" data-rofl-idx="${idx}" title="블루팀과 레드팀 소환사명만 서로 바꾸기">⇄ 블루↔레드 이름 스왑</button>
-              <button type="button" class="btn btn-secondary btn-xs" data-rofl-action="fill-arena" data-rofl-idx="${idx}" title="현재 5v5 대진표 이름으로 채우기">⚔️ 대진표 이름 적용</button>
+              <button type="button" class="btn btn-secondary btn-xs" data-rofl-action="fill-arena" data-rofl-idx="${idx}" title="현재 5v5 대진표 이름으로 채우기">대진표 이름 적용</button>
               <button type="button" class="btn btn-ghost btn-xs" data-rofl-action="fill-champs" data-rofl-idx="${idx}" title="비어 있는 칸을 챔피언 이름으로 채워 빠르게 저장">챔피언명 임시채움</button>
               <button type="button" class="btn btn-ghost btn-xs" data-rofl-action="discard" data-rofl-idx="${idx}">닫기 ✕</button>
-              <button type="button" class="btn btn-gold btn-sm" data-rofl-action="save" data-rofl-idx="${idx}">💾 전적 저장</button>
+              <button type="button" class="btn btn-gold btn-sm" data-rofl-action="save" data-rofl-idx="${idx}">전적 저장</button>
             </div>
           </div>
-          <div class="rofl-match-notice ${!item.hasAnyReplayName && !item.matchedFromArena ? 'warn' : ''}">💡 ${nameNote}</div>
+          <div class="rofl-match-notice ${!item.hasAnyReplayName && !item.matchedFromArena ? 'warn' : ''}">${nameNote}</div>
           <div class="rofl-teams-grid">
             ${renderSide('blue')}
             ${renderSide('red')}
@@ -4622,12 +4688,12 @@ function openRecordFormWithFearless({ switchTab = true } = {}) {
 function renderRecordForm() {
   const ui = state.recordsUI;
   els.recordFormCard.classList.toggle('hidden', !ui.formOpen);
-  els.btnToggleRecordForm.textContent = ui.formOpen ? '📝 직접 입력 닫기' : '✏️ 직접 입력';
+  els.btnToggleRecordForm.textContent = ui.formOpen ? '직접 입력 닫기' : '직접 입력';
   if (!ui.formOpen) return;
 
   const d = ui.draft;
-  els.recordFormTitle.textContent = d.editingId ? '✏️ 내전 전적 수정하기' : '📝 새 내전 경기 기록';
-  els.btnRfSave.textContent = d.editingId ? '💾 수정 내용 저장' : '💾 전적 저장하기';
+  els.recordFormTitle.textContent = d.editingId ? '내전 전적 수정하기' : '새 내전 경기 기록';
+  els.btnRfSave.textContent = d.editingId ? '수정 내용 저장' : '전적 저장하기';
   els.rfDate.value = d.date;
   els.rfLabel.value = d.label;
   els.rfDuration.value = d.durationMin;
@@ -4678,7 +4744,7 @@ function renderRecordForm() {
     return `
       <div class="rf-team-col ${teamKey}">
         <div class="rf-team-header">
-          <span>${teamKey === 'blue' ? '🔵 BLUE TEAM' : '🔴 RED TEAM'} ${isWin ? '🏆 승리' : ''}</span>
+          <span>${teamKey === 'blue' ? '🔵 BLUE TEAM' : '🔴 RED TEAM'} ${isWin ? '승리' : ''}</span>
           <span class="rf-team-totals">${kSum}/${dSum}/${aSum}${dmgSum > 0 ? ` · 딜 ${dmgSum.toLocaleString()}` : ''}</span>
         </div>
         <div class="rf-col-labels">
@@ -4793,7 +4859,7 @@ function renderRecordsOverview(summary) {
     els.recordsViewOverview.innerHTML = `
       <div class="records-section-card empty-state">
         <p>아직 저장된 내전 전적이 없습니다.</p>
-        <p class="empty-hint">상단에 롤 리플레이(<code>.rofl</code>) 파일을 끌어다 놓거나, 5v5 팀 추첨 후 <strong>⚡ 1클릭 기록</strong>으로 손쉽게 전적을 쌓아보세요.</p>
+        <p class="empty-hint">상단에 롤 리플레이(<code>.rofl</code>) 파일을 끌어다 놓거나, 5v5 팀 추첨 후 <strong>1클릭 기록</strong>으로 손쉽게 전적을 쌓아보세요.</p>
       </div>
     `;
     return;
@@ -4871,7 +4937,7 @@ function renderRecordsOverview(summary) {
               <td class="num">${p.kdaText}</td>
               <td class="num">${p.avgOpScore !== null ? `<span class="op-score-num ${p.avgOpScore >= 8 ? 'high' : p.avgOpScore >= 6 ? 'mid' : 'low'}">${p.avgOpScore.toFixed(1)}</span>` : '-'}</td>
               <td class="num">${p.avgDmg !== null ? p.avgDmg.toLocaleString() : '-'}</td>
-              <td class="num">${p.mvpCount > 0 ? `🏅 ${p.mvpCount}` : '-'}</td>
+              <td class="num">${p.mvpCount > 0 ? `${p.mvpCount}` : '-'}</td>
               <td>${favLaneStr}</td>
               <td>${streakHtml}</td>
               <td class="num">
@@ -4896,7 +4962,7 @@ function renderRecordsOverview(summary) {
         const wr = Math.round((l.wins / l.games) * 100);
         const ltId = selected.laneTiers?.[l.laneId];
         const ltObj = ltId ? TIER_MAP[ltId] : null;
-        return `<div class="detail-row"><span>${LANE_MAP[l.laneId].icon} ${LANE_MAP[l.laneId].label} ${ltObj ? `<span class="tier-tag ${ltObj.badgeClass}">${ltObj.short}</span>` : ''}</span><strong>${l.games}판 ${l.wins}승 (${wr}%)</strong></div>`;
+        return `<div class="detail-row"><span>${LANE_MAP[l.laneId].label} ${ltObj ? `<span class="tier-tag ${ltObj.badgeClass}">${ltObj.short}</span>` : ''}</span><strong>${l.games}판 ${l.wins}승 (${wr}%)</strong></div>`;
       })
       .join('') || '<div class="kpi-sub">기록 없음</div>';
 
@@ -4921,7 +4987,7 @@ function renderRecordsOverview(summary) {
       }))
       .sort((a, b) => b.wr - a.wr || b.games - a.games)
       .slice(0, 4)
-      .map((x) => `<div class="detail-row"><span>🤝 ${escapeHtml(x.partner)}</span><strong>${x.wins}/${x.games}승 (${Math.round(x.wr)}%)</strong></div>`)
+      .map((x) => `<div class="detail-row"><span>${escapeHtml(x.partner)}</span><strong>${x.wins}/${x.games}승 (${Math.round(x.wr)}%)</strong></div>`)
       .join('') || '<div class="kpi-sub">2판 이상 같이한 듀오 없음</div>';
 
     const rivalLines = summary.versus
@@ -4934,7 +5000,7 @@ function renderRecordsOverview(summary) {
       })
       .sort((a, b) => b.games - a.games || b.wr - a.wr)
       .slice(0, 4)
-      .map((x) => `<div class="detail-row"><span>⚔️ vs ${escapeHtml(x.opp)}</span><strong>${x.myWins}승 ${x.games - x.myWins}패 (${Math.round(x.wr)}%)</strong></div>`)
+      .map((x) => `<div class="detail-row"><span>vs ${escapeHtml(x.opp)}</span><strong>${x.myWins}승 ${x.games - x.myWins}패 (${Math.round(x.wr)}%)</strong></div>`)
       .join('') || '<div class="kpi-sub">2판 이상 맞대결 상대 없음</div>';
 
     const tierOpts = (curVal, autoLabel = '자동 계산') =>
@@ -4949,7 +5015,7 @@ function renderRecordsOverview(summary) {
       const autoShort = autoLaneTier && TIER_MAP[autoLaneTier] ? `자동(${TIER_MAP[autoLaneTier].short})` : '자동';
       return `
         <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--text-secondary);">
-          <span>${l.icon} ${l.short}</span>
+          <span>${l.short}</span>
           <select data-prof-lane="${l.id}" style="height:28px;font-size:11.5px;border-radius:6px;border:1px solid var(--border);background:var(--bg-elevated);color:var(--text-primary);padding:0 6px;">
             ${tierOpts(curLaneTier, autoShort)}
           </select>
@@ -4967,7 +5033,7 @@ function renderRecordsOverview(summary) {
       <div class="records-section-card">
         <div class="records-section-head">
           <h4>
-            🔍 ${escapeHtml(selected.name)} ${selectedNickBadge} 상세 분석
+            ${escapeHtml(selected.name)} ${selectedNickBadge} 상세 분석
             <span class="tier-tag ${selected.inhouseTier.badgeClass}" style="margin-left:4px;">${selected.inhouseTier.label}</span>
             ${selected.isManualTier ? `<span class="manual-tier-badge">수동 보정</span>` : ''}
             <span style="font-size:12px;color:var(--text-secondary);font-weight:500;">(${selected.games}판 ${selected.wins}승 ${selected.losses}패 · 레이팅 ${selected.powerRating} / 자동 ${selected.autoRating})</span>
@@ -4976,7 +5042,7 @@ function renderRecordsOverview(summary) {
         </div>
         <div class="player-detail-grid">
           <div class="detail-subcard">
-            <h5>📌 기본 지표 &amp; 최근 폼</h5>
+            <h5>기본 지표 &amp; 최근 폼</h5>
             <div class="detail-list">
               <div class="detail-row"><span>최근 ${selected.recentGames}경기 폼</span><strong>${selected.recentWins}승 ${selected.recentGames - selected.recentWins}패 (${Math.round(selected.recentWinRate)}%)</strong></div>
               <div class="detail-row"><span>평균 KDA</span><strong>${selected.kdaText}</strong></div>
@@ -4987,15 +5053,15 @@ function renderRecordsOverview(summary) {
             </div>
           </div>
           <div class="detail-subcard">
-            <h5>🧭 포지션별 성적 · 티어</h5>
+            <h5>포지션별 성적 · 티어</h5>
             <div class="detail-list">${laneLines}</div>
           </div>
           <div class="detail-subcard">
-            <h5>🏆 모스트 챔피언</h5>
+            <h5>모스트 챔피언</h5>
             <div class="detail-list">${topChamps}</div>
           </div>
           <div class="detail-subcard">
-            <h5>🤝 아군 시너지 &amp; ⚔️ 상대 전적</h5>
+            <h5>아군 시너지 &amp; 상대 전적</h5>
             <div class="detail-list">
               ${bestAlly}
               <hr style="border:none;border-top:1px solid var(--border);margin:2px 0;" />
@@ -5006,7 +5072,7 @@ function renderRecordsOverview(summary) {
 
         <form id="player-profile-form" data-prof-name="${escapeHtml(selected.name)}" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-            <strong style="font-size:12.5px;">⚖️ 내전 티어 수동 보정 &amp; 라인별 티어 분리</strong>
+            <strong style="font-size:12.5px;">내전 티어 수동 보정 &amp; 라인별 티어 분리</strong>
             <span style="font-size:11.5px;color:var(--text-muted);">수동 설정 시 자동 계산(최근 10경기 폼+OP점수) 대신 우선 반영됩니다.</span>
           </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;align-items:end;">
@@ -5036,11 +5102,11 @@ function renderRecordsOverview(summary) {
     <div class="records-section-card">
       <div class="records-section-head">
         <div>
-          <h4>🏅 선수별 내전 종합 랭킹 <span style="font-size:11.5px;color:var(--text-secondary);font-weight:500;">(이름 클릭 시 상세 · 티어 보정)</span></h4>
+          <h4>선수별 내전 종합 랭킹 <span style="font-size:11.5px;color:var(--text-secondary);font-weight:500;">(이름 클릭 시 상세 · 티어 보정)</span></h4>
           <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">내전 티어: 누적 승패 + 최근 10경기 폼 + 평균 OP점수 기반 (1티어 1320+ · 2티어 1220+ · 3티어 1120+ · 4티어 ~1119)</div>
         </div>
         <div class="records-filter-row">
-          <button type="button" class="btn btn-xs btn-secondary" id="btn-records-sync-tiers" title="전적·수동 보정 티어를 팀 짜기 명단에 반영">📊 팀 짜기에 티어 반영</button>
+          <button type="button" class="btn btn-xs btn-secondary" id="btn-records-sync-tiers" title="전적·수동 보정 티어를 팀 짜기 명단에 반영">팀 짜기에 티어 반영</button>
           <input type="text" id="rec-player-search" placeholder="선수 검색..." value="${escapeHtml(ui.searchPlayer)}" />
           <select id="rec-min-games" title="최소 판수 필터">
             <option value="1" ${ui.minGamesFilter === 1 ? 'selected' : ''}>전체 (1판+)</option>
@@ -5108,7 +5174,7 @@ function renderRecordsMatchups(summary) {
       .sort((a, b) => b.wr - a.wr || b.games - a.games)[0];
     return `
       <div class="detail-subcard">
-        <h5>${lane.icon} ${lane.label} 최고 승률 (2판+)</h5>
+        <h5>${lane.label} 최고 승률 (2판+)</h5>
         ${best ? `<strong>${escapeHtml(best.name)}</strong><div class="kpi-sub">${best.wins}승 ${best.games - best.wins}패 (${Math.round(best.wr)}%)</div>` : `<div class="kpi-sub">데이터 부족</div>`}
       </div>
     `;
@@ -5117,7 +5183,7 @@ function renderRecordsMatchups(summary) {
   els.recordsViewMatchups.innerHTML = `
     <div class="records-section-card">
       <div class="records-section-head">
-        <h4>🧭 라인별 에이스 (2판 이상 기준)</h4>
+        <h4>라인별 에이스 (2판 이상 기준)</h4>
       </div>
       <div class="player-detail-grid">${laneWinCards}</div>
     </div>
@@ -5125,7 +5191,7 @@ function renderRecordsMatchups(summary) {
     <div class="insights-grid">
       <div class="records-section-card">
         <div class="records-section-head">
-          <h4>🤝 같은 팀 꿀조합 (2판 이상)</h4>
+          <h4>같은 팀 꿀조합 (2판 이상)</h4>
         </div>
         ${
           topAllies.length
@@ -5142,7 +5208,7 @@ function renderRecordsMatchups(summary) {
         ${
           worstAllies.length
             ? `<hr style="border:none;border-top:1px solid var(--border);margin:10px 0;" />
-               <div style="font-size:12px;font-weight:700;color:var(--danger);margin-bottom:6px;">💥 반전 조합 (승률 50% 미만)</div>
+               <div style="font-size:12px;font-weight:700;color:var(--danger);margin-bottom:6px;">반전 조합 (승률 50% 미만)</div>
                <div class="detail-list">
                  ${worstAllies
                    .map((d) => `<div class="detail-row"><span>${escapeHtml(d.a)} + ${escapeHtml(d.b)}</span><span>${d.games}판 ${d.wins}승 (${Math.round((d.wins / d.games) * 100)}%)</span></div>`)
@@ -5154,7 +5220,7 @@ function renderRecordsMatchups(summary) {
 
       <div class="records-section-card">
         <div class="records-section-head">
-          <h4>⚖️ 맞라인 &amp; 상대 라이벌 전적</h4>
+          <h4>맞라인 &amp; 상대 라이벌 전적</h4>
         </div>
         ${
           topSameLane.length
@@ -5221,7 +5287,7 @@ function renderRecordsChampions(summary) {
   els.recordsViewChampions.innerHTML = `
     <div class="records-section-card">
       <div class="records-section-head">
-        <h4>🏆 내전 챔피언 통계 (총 ${sorted.length}종 등장)</h4>
+        <h4>내전 챔피언 통계 (총 ${sorted.length}종 등장)</h4>
       </div>
       <div class="analytics-table-wrap">
         <table class="analytics-table">
@@ -5272,7 +5338,7 @@ function renderRecordsHistory() {
   const searchBarHtml = `
     <div class="records-section-card" style="padding:10px 12px;">
       <div class="records-section-head" style="margin-bottom:0;">
-        <h4>📜 기록된 내전 경기 (${filtered.length} / ${state.records.length}경기)</h4>
+        <h4>기록된 내전 경기 (${filtered.length} / ${state.records.length}경기)</h4>
         <div class="records-filter-row">
           <input type="text" id="rec-history-search" placeholder="선수, 챔피언, 메모 검색..." value="${escapeHtml(state.recordsUI.historySearch)}" />
         </div>
@@ -5304,7 +5370,7 @@ function renderRecordsHistory() {
             const badge = isMvp ? `<span class="mvp-tag">MVP</span>` : isAce ? `<span class="mvp-tag" style="color:var(--blue-team);border-color:var(--blue-team-border);background:var(--blue-team-bg);">ACE</span>` : '';
             return `
               <div class="history-player-line">
-                <span style="color:var(--text-muted);font-size:11px;">${lane.icon}${lane.short}</span>
+                <span style="color:var(--text-muted);font-size:11px;">${lane.short}</span>
                 ${champ ? `<img src="${getChampionIconUrl(champ.id)}" alt="${escapeHtml(champ.name)}" title="${escapeHtml(champ.name)}" loading="lazy" />` : `<div class="history-player-empty-icon">-</div>`}
                 <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${dispName ? escapeHtml(dispName) : '<span style="color:var(--text-muted)">미입력</span>'}${badge}</span>
                 <span style="color:var(--text-secondary);font-size:11.5px;">${kdaStr}</span>
@@ -5317,7 +5383,7 @@ function renderRecordsHistory() {
         return `
           <div class="history-team-box ${teamKey} ${isWin ? 'winner' : ''}">
             <div class="history-team-title">
-              <span>${teamKey === 'blue' ? '🔵 BLUE' : '🔴 RED'} ${isWin ? '🏆 WIN' : ''}</span>
+              <span>${teamKey === 'blue' ? '🔵 BLUE' : '🔴 RED'} ${isWin ? 'WIN' : ''}</span>
               <span>${totals.hasKda ? `${totals.kills}/${totals.deaths}/${totals.assists}` : ''}${totals.hasDamage ? ` · ${totals.damage.toLocaleString()}딜` : ''}</span>
             </div>
             ${lines}
@@ -5328,15 +5394,15 @@ function renderRecordsHistory() {
       const mvpName = analysis.mvp ? resolveCanonicalPlayerName(analysis.mvp.name) : '';
       const aceName = analysis.ace ? resolveCanonicalPlayerName(analysis.ace.name) : '';
       const dmgKingName = analysis.topDmg ? resolveCanonicalPlayerName(analysis.topDmg.name) : '';
-      const mvpSummary = analysis.mvp ? `🏅 MVP: <strong>${escapeHtml(mvpName)}</strong>` : '';
-      const aceSummary = analysis.ace ? `🛡️ 패배팀 ACE: <strong>${escapeHtml(aceName)}</strong>` : '';
-      const dmgKing = analysis.topDmg ? `💥 최다 딜: <strong>${escapeHtml(dmgKingName)}</strong> (${analysis.topDmg.damage.toLocaleString()})` : '';
+      const mvpSummary = analysis.mvp ? `MVP: <strong>${escapeHtml(mvpName)}</strong>` : '';
+      const aceSummary = analysis.ace ? `패배팀 ACE: <strong>${escapeHtml(aceName)}</strong>` : '';
+      const dmgKing = analysis.topDmg ? `최다 딜: <strong>${escapeHtml(dmgKingName)}</strong> (${analysis.topDmg.damage.toLocaleString()})` : '';
       const analysisItems = [mvpSummary, aceSummary, dmgKing].filter(Boolean).join(' · ');
       const sourceBadge =
         rec.source === 'rofl'
-          ? `<span class="rofl-source-badge">🎬 리플레이</span>`
+          ? `<span class="rofl-source-badge">리플레이</span>`
           : rec.source === 'quick'
-          ? `<span class="rofl-source-badge">⚡ 1클릭</span>`
+          ? `<span class="rofl-source-badge">1클릭</span>`
           : '';
 
       const hasDetailedStats =
@@ -5358,10 +5424,10 @@ function renderRecordsHistory() {
       const renderTeamObjSummary = (obj) => {
         if (!obj) return '';
         const parts = [];
-        if (obj.dragons) parts.push(`🐉 ${obj.dragons}`);
-        if (obj.barons) parts.push(`👾 ${obj.barons}`);
-        if (obj.heralds) parts.push(`👁️ ${obj.heralds}`);
-        if (obj.turrets) parts.push(`🏰 ${obj.turrets}`);
+        if (obj.dragons) parts.push(`용 ${obj.dragons}`);
+        if (obj.barons) parts.push(`바론 ${obj.barons}`);
+        if (obj.heralds) parts.push(`전령 ${obj.heralds}`);
+        if (obj.turrets) parts.push(`포탑 ${obj.turrets}`);
         return parts.length ? `<span class="history-obj-strip">${parts.join(' · ')}</span>` : '';
       };
 
@@ -5557,8 +5623,8 @@ function renderRecordsHistory() {
               <div class="match-detail-team-head">
                 <span>${teamKey === 'blue' ? '🔵 블루팀' : '🔴 레드팀'} · <strong>${isWin ? '승리' : '패배'}</strong></span>
                 <div class="match-detail-team-totals">
-                  ${totals.hasKda ? `<span>⚔️ ${totals.kills}/${totals.deaths}/${totals.assists}</span>` : ''}
-                  ${totals.hasGold ? `<span>💰 ${totals.gold.toLocaleString()}</span>` : ''}
+                  ${totals.hasKda ? `<span>KDA ${totals.kills}/${totals.deaths}/${totals.assists}</span>` : ''}
+                  ${totals.hasGold ? `<span>골드 ${totals.gold.toLocaleString()}</span>` : ''}
                   ${renderTeamObjSummary(obj)}
                 </div>
               </div>
@@ -5597,10 +5663,10 @@ function renderRecordsHistory() {
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <button type="button" class="btn btn-secondary btn-xs" data-rec-action="toggle-detail" data-rec-id="${rec.id}">
-                ${isExpanded ? '▲ 상세 접기' : hasDetailedStats ? '📊 상세 분석 (OP.GG)' : '📊 상세 보기'}
+                ${isExpanded ? '상세 접기' : hasDetailedStats ? '상세 분석 (OP.GG)' : '상세 보기'}
               </button>
-              <button type="button" class="btn btn-secondary btn-xs" data-rec-action="discord" data-rec-id="${rec.id}" title="이 경기 결과/MVP를 Discord로 전송">💬 디코 전송</button>
-              <button type="button" class="btn btn-secondary btn-xs" data-rec-action="edit" data-rec-id="${rec.id}">✏️ 수정</button>
+              <button type="button" class="btn btn-secondary btn-xs" data-rec-action="discord" data-rec-id="${rec.id}" title="이 경기 결과/MVP를 Discord로 전송">디코 전송</button>
+              <button type="button" class="btn btn-secondary btn-xs" data-rec-action="edit" data-rec-id="${rec.id}">수정</button>
               <button type="button" class="btn btn-danger-ghost btn-xs" data-rec-action="delete" data-rec-id="${rec.id}">삭제</button>
             </div>
           </div>
@@ -5854,9 +5920,11 @@ function bindRecordsEvents() {
     openRecordFormWithArena({ switchTab: true });
   });
 
-  els.btnFearlessToRecords.addEventListener('click', () => {
-    openRecordFormWithFearless({ switchTab: true });
-  });
+  if (els.btnFearlessToRecords) {
+    els.btnFearlessToRecords.addEventListener('click', () => {
+      openRecordFormWithFearless({ switchTab: true });
+    });
+  }
 
   els.btnToggleRecordForm.addEventListener('click', () => {
     state.recordsUI.formOpen = !state.recordsUI.formOpen;
@@ -5872,9 +5940,11 @@ function bindRecordsEvents() {
     openRecordFormWithArena({ switchTab: false });
   });
 
-  els.btnRfFromFearless.addEventListener('click', () => {
-    openRecordFormWithFearless({ switchTab: false });
-  });
+  if (els.btnRfFromFearless) {
+    els.btnRfFromFearless.addEventListener('click', () => {
+      openRecordFormWithFearless({ switchTab: false });
+    });
+  }
 
   els.btnRfSwapTeams.addEventListener('click', () => {
     const d = state.recordsUI.draft;
@@ -6644,7 +6714,7 @@ function buildArenaDiscordPayload() {
   return {
     embeds: [
       {
-        title: '⚔️ 롤 5v5 내전 대진표',
+        title: '롤 5v5 내전 대진표',
         description: desc,
         color: 2447295,
         fields: [
@@ -6683,11 +6753,11 @@ function buildFearlessDiscordPayload() {
   return {
     embeds: [
       {
-        title: `🔥 하드 피어리스 현황 (${gameIdx + 1}/${state.fearless.totalGames}게임)`,
-        description: exemptNames.length ? `⭐ **피어리스 면제**: ${exemptNames.join(', ')}` : '면제 챔피언 없음',
+        title: `하드 피어리스 현황 (${gameIdx + 1}/${state.fearless.totalGames}게임)`,
+        description: exemptNames.length ? `**피어리스 면제**: ${exemptNames.join(', ')}` : '면제 챔피언 없음',
         color: 15548997,
         fields: [
-          { name: `🚫 제외 챔피언 (${priorExcluded.size}개)`, value: excludedText },
+          { name: `제외 챔피언 (${priorExcluded.size}개)`, value: excludedText },
           { name: '🔵 BLUE', value: bluePicks, inline: false },
           { name: '🔴 RED', value: redPicks, inline: false },
         ],
@@ -6712,14 +6782,14 @@ function buildMatchRecordDiscordPayload(rec) {
       .join('\n');
 
   const highlights = [];
-  if (analysis.mvp) highlights.push(`🏅 **MVP**: ${resolveCanonicalPlayerName(analysis.mvp.name)} (OP ${analysis.mvp.opScore?.toFixed(1) || '-'})`);
-  if (analysis.ace) highlights.push(`🛡️ **패배팀 ACE**: ${resolveCanonicalPlayerName(analysis.ace.name)} (OP ${analysis.ace.opScore?.toFixed(1) || '-'})`);
-  if (analysis.topDmg?.damage) highlights.push(`💥 **최다 딜량**: ${resolveCanonicalPlayerName(analysis.topDmg.name)} (${analysis.topDmg.damage.toLocaleString()})`);
+  if (analysis.mvp) highlights.push(`**MVP**: ${resolveCanonicalPlayerName(analysis.mvp.name)} (OP ${analysis.mvp.opScore?.toFixed(1) || '-'})`);
+  if (analysis.ace) highlights.push(`**패배팀 ACE**: ${resolveCanonicalPlayerName(analysis.ace.name)} (OP ${analysis.ace.opScore?.toFixed(1) || '-'})`);
+  if (analysis.topDmg?.damage) highlights.push(`**최다 딜량**: ${resolveCanonicalPlayerName(analysis.topDmg.name)} (${analysis.topDmg.damage.toLocaleString()})`);
 
   return {
     embeds: [
       {
-        title: `📊 ${rec.label || '내전 경기'} — ${winLabel}`,
+        title: `${rec.label || '내전 경기'} — ${winLabel}`,
         description: `${rec.date}${rec.durationMin ? ` · ${rec.durationMin}분` : ''}${highlights.length ? `\n${highlights.join(' | ')}` : ''}`,
         color: rec.winner === 'BLUE' ? 2447295 : 14563390,
         fields: [

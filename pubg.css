@@ -1451,10 +1451,121 @@ input:focus, select:focus, textarea:focus {
   font-weight: 800;
   color: var(--text-primary);
 }
+.opgg-subhead {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+.opgg-team-summary-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.opgg-team-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  background: var(--bg-elevated);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+.opgg-team-stat strong {
+  font-size: 12px;
+  color: var(--text-primary);
+}
+.opgg-team-stat.team-a { border-left-color: var(--team-a); }
+.opgg-team-stat.team-b { border-left-color: var(--team-b); }
+.opgg-player-stats-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.opgg-player-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 6px;
+}
+.opgg-player-stat-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.opgg-player-stat-card.team-a { border-left-color: var(--team-a); }
+.opgg-player-stat-card.team-b { border-left-color: var(--team-b); }
+.opgg-ps-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+.opgg-ps-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.opgg-ps-name small {
+  font-weight: 500;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+.opgg-ps-rank {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+.opgg-ps-team {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+.opgg-ps-team.team-a { color: var(--team-a); background: var(--team-a-bg); }
+.opgg-ps-team.team-b { color: var(--team-b); background: var(--team-b-bg); }
+.opgg-ps-avg {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.opgg-ps-avg small {
+  margin-left: 2px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.opgg-ps-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.opgg-ps-meta b {
+  color: var(--text-primary);
+  font-weight: 700;
+}
 .opgg-feed-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  max-height: 320px;
+  overflow-y: auto;
 }
 .opgg-match-item {
   background: var(--bg-elevated);
@@ -1649,5 +1760,11 @@ input:focus, select:focus, textarea:focus {
   .main-view-switcher { order: 3; width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
   .arena-cta-group { display: grid; grid-template-columns: 1fr 1fr; width: 100%; gap: 6px; }
   .arena-cta-group .btn-roll { grid-column: 1 / -1; }
+  .opgg-team-summary-row {
+    grid-template-columns: 1fr;
+  }
+  .opgg-player-grid {
+    grid-template-columns: 1fr;
+  }
   .toast-container { left: 12px; right: 12px; bottom: 12px; }
 }

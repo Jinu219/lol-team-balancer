@@ -591,22 +591,23 @@ function applyPubgCloudPayload(data) {
   return true;
 }
 
-async function pullSharedRoster() {
+async function pullSharedRoster({ applyToPlayers = false } = {}) {
   try {
     const res = await fetch(getLolRosterEndpoint());
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data)) {
         state.roster = data;
-        // Apply roster handicaps if player still has 0 or matches updated roster
-        state.players = state.players.map((p) => {
-          const m = findRosterMember(p.name);
-          if (!m) return p;
-          const next = { ...p };
-          if (Number.isFinite(Number(m.pubgDmgHandicap))) next.dmgHandicap = Number(m.pubgDmgHandicap);
-          if (Number.isFinite(Number(m.pubgKillHandicap))) next.killHandicap = Number(m.pubgKillHandicap);
-          return next;
-        });
+        if (applyToPlayers) {
+          state.players = state.players.map((p) => {
+            const m = findRosterMember(p.name);
+            if (!m) return p;
+            const next = { ...p };
+            if (Number.isFinite(Number(m.pubgDmgHandicap))) next.dmgHandicap = Number(m.pubgDmgHandicap);
+            if (Number.isFinite(Number(m.pubgKillHandicap))) next.killHandicap = Number(m.pubgKillHandicap);
+            return next;
+          });
+        }
       }
     }
     if (!state.cloud.discordWebhook) {
@@ -1873,6 +1874,89 @@ function renderRaceSection() {
   renderOpggFeed();
 }
 
+function summarizeOpggPlayerStats() {
+  const tracker = state.opggTracker || {};
+  const matches = Array.isArray(tracker.recentMatches) ? tracker.recentMatches : [];
+  const seenKeys = new Set();
+  const teamTotals = {
+    A: { games: 0, totalRawDmg: 0, totalRawKill: 0, totalNet: 0, top10: 0, chicken: 0 },
+    B: { games: 0, totalRawDmg: 0, totalRawKill: 0, totalNet: 0, top10: 0, chicken: 0 },
+  };
+  const map = new Map();
+
+  const teamOfName = new Map();
+  if (state.currentMatch) {
+    (state.currentMatch.teamA || []).forEach((p) => teamOfName.set(resolveCanonicalName(p.name), 'A'));
+    (state.currentMatch.teamB || []).forEach((p) => teamOfName.set(resolveCanonicalName(p.name), 'B'));
+  }
+
+  for (const m of matches) {
+    if (!m || typeof m !== 'object') continue;
+    const tk = m.teamKey === 'B' ? 'B' : 'A';
+    const dedupKey = m.entryKey || (m.matchId ? `${m.matchId}:${tk}` : `${tk}:${m.syncedAt || ''}:${m.mapLabel || ''}:${m.placement || 0}:${m.rawDmg || 0}`);
+    if (seenKeys.has(dedupKey)) continue;
+    seenKeys.add(dedupKey);
+
+    const tt = teamTotals[tk];
+    tt.games += 1;
+    tt.totalRawDmg += Number(m.rawDmg) || 0;
+    tt.totalRawKill += Number(m.rawKill) || 0;
+    tt.totalNet += Number(m.netDelta) || 0;
+    if (m.chicken || (Number(m.placement) > 0 && Number(m.placement) <= 10)) tt.top10 += 1;
+    if (m.chicken || Number(m.placement) === 1) tt.chicken += 1;
+
+    for (const p of Array.isArray(m.players) ? m.players : []) {
+      const cname = resolveCanonicalName(p.name || p.pubgName || '');
+      if (!cname) continue;
+      if (!map.has(cname)) {
+        const rm = findRosterMember(cname);
+        map.set(cname, {
+          name: cname,
+          pubgName: p.pubgName || rm?.pubgName || '',
+          teamKey: teamOfName.get(cname) || tk,
+          games: 0,
+          totalDmg: 0,
+          totalKills: 0,
+          maxDmg: 0,
+          zeroDmgGames: 0,
+        });
+      }
+      const cur = map.get(cname);
+      const dmg = Math.max(0, Math.round(Number(p.damage) || 0));
+      const kills = Math.max(0, Math.round(Number(p.kills) || 0));
+      cur.games += 1;
+      cur.totalDmg += dmg;
+      cur.totalKills += kills;
+      if (dmg > cur.maxDmg) cur.maxDmg = dmg;
+      if (dmg === 0) cur.zeroDmgGames += 1;
+      if (!cur.pubgName && p.pubgName) cur.pubgName = p.pubgName;
+    }
+  }
+
+  const players = Array.from(map.values())
+    .map((p) => ({
+      ...p,
+      avgDmg: p.games > 0 ? Math.round(p.totalDmg / p.games) : 0,
+      avgKills: p.games > 0 ? Number((p.totalKills / p.games).toFixed(2)) : 0,
+    }))
+    .sort((a, b) => b.avgDmg - a.avgDmg || b.totalDmg - a.totalDmg || b.totalKills - a.totalKills);
+
+  return {
+    matchCount: seenKeys.size,
+    teams: {
+      A: {
+        ...teamTotals.A,
+        avgRawDmg: teamTotals.A.games > 0 ? Math.round(teamTotals.A.totalRawDmg / teamTotals.A.games) : 0,
+      },
+      B: {
+        ...teamTotals.B,
+        avgRawDmg: teamTotals.B.games > 0 ? Math.round(teamTotals.B.totalRawDmg / teamTotals.B.games) : 0,
+      },
+    },
+    players,
+  };
+}
+
 function renderOpggFeed() {
   if (!els.raceOpggFeed) return;
   const tracker = state.opggTracker || {};
@@ -1887,8 +1971,56 @@ function renderOpggFeed() {
     return;
   }
 
+  const playerStats = summarizeOpggPlayerStats();
+  const teamStatsHtml =
+    playerStats.teams.A.games > 0 || playerStats.teams.B.games > 0
+      ? `
+        <div class="opgg-team-summary-row">
+          <div class="opgg-team-stat team-a">
+            <strong>ALPHA (A팀)</strong>
+            <span>${playerStats.teams.A.games}판 · 판당 평균 <b>${playerStats.teams.A.avgRawDmg.toLocaleString()}딜</b> · 총 ${playerStats.teams.A.totalRawDmg.toLocaleString()}딜 / ${playerStats.teams.A.totalRawKill}킬 · Top10 ${playerStats.teams.A.top10}회 · 치킨 ${playerStats.teams.A.chicken}회</span>
+          </div>
+          <div class="opgg-team-stat team-b">
+            <strong>BRAVO (B팀)</strong>
+            <span>${playerStats.teams.B.games}판 · 판당 평균 <b>${playerStats.teams.B.avgRawDmg.toLocaleString()}딜</b> · 총 ${playerStats.teams.B.totalRawDmg.toLocaleString()}딜 / ${playerStats.teams.B.totalRawKill}킬 · Top10 ${playerStats.teams.B.top10}회 · 치킨 ${playerStats.teams.B.chicken}회</span>
+          </div>
+        </div>
+      `
+      : '';
+
+  const playerCardsHtml =
+    playerStats.players.length > 0
+      ? `
+        <div class="opgg-player-stats-wrap">
+          <div class="opgg-subhead">개인별 OP.GG 딜량 · 판수 통계 (${playerStats.matchCount}경기 기준)</div>
+          <div class="opgg-player-grid">
+            ${playerStats.players
+              .map((p, idx) => {
+                const tCls = p.teamKey === 'A' ? 'team-a' : p.teamKey === 'B' ? 'team-b' : '';
+                const tBadge = p.teamKey === 'A' ? 'A' : p.teamKey === 'B' ? 'B' : '-';
+                return `
+                  <div class="opgg-player-stat-card ${tCls}">
+                    <div class="opgg-ps-top">
+                      <span class="opgg-ps-name"><span class="opgg-ps-rank">#${idx + 1}</span> <span class="opgg-ps-team ${tCls}">${tBadge}</span> ${escapeHtml(p.name)}${p.pubgName ? ` <small>${escapeHtml(p.pubgName)}</small>` : ''}</span>
+                      <span class="opgg-ps-avg">${p.avgDmg.toLocaleString()}<small>평균딜</small></span>
+                    </div>
+                    <div class="opgg-ps-meta">
+                      <span><b>${p.games}</b>판</span>
+                      <span>총 <b>${p.totalDmg.toLocaleString()}</b>딜</span>
+                      <span><b>${p.totalKills}</b>킬 (${p.avgKills})</span>
+                      <span>최고 <b>${p.maxDmg.toLocaleString()}</b></span>
+                    </div>
+                  </div>
+                `;
+              })
+              .join('')}
+          </div>
+        </div>
+      `
+      : '';
+
   const rowsHtml = matches
-    .slice(0, 12)
+    .slice(0, 60)
     .map((m) => {
       const teamLabel = m.teamKey === 'A' ? 'ALPHA (A팀)' : 'BRAVO (B팀)';
       const cls = m.teamKey === 'A' ? 'team-a' : 'team-b';
@@ -1914,7 +2046,9 @@ function renderOpggFeed() {
       <span class="opgg-feed-title">OP.GG 스팀 전적 자동 반영 (${matches.length}건)</span>
       <span>최근 동기화: ${escapeHtml(lastSyncStr)}${tracker.lastError ? ` · 오류: ${escapeHtml(tracker.lastError)}` : ''}</span>
     </div>
-    ${rowsHtml ? `<div class="opgg-feed-list">${rowsHtml}</div>` : ''}
+    ${teamStatsHtml}
+    ${playerCardsHtml}
+    ${rowsHtml ? `<div class="opgg-subhead" style="margin-top:4px;">매치별 상세 내역</div><div class="opgg-feed-list">${rowsHtml}</div>` : ''}
   `;
 }
 

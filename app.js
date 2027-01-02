@@ -5400,7 +5400,7 @@ function renderRecordsHistory() {
               <div class="history-player-line">
                 <span style="color:var(--text-muted);font-size:11px;">${lane.short}</span>
                 ${champ ? `<img src="${getChampionIconUrl(champ.id)}" alt="${escapeHtml(champ.name)}" title="${escapeHtml(champ.name)}" loading="lazy" />` : `<div class="history-player-empty-icon">-</div>`}
-                <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${dispName ? escapeHtml(dispName) : '<span style="color:var(--text-muted)">미입력</span>'}${badge}</span>
+                <span class="history-player-name-wrap"><span class="history-player-name-text">${dispName ? escapeHtml(dispName) : '<span style="color:var(--text-muted)">미입력</span>'}</span>${badge}</span>
                 <span style="color:var(--text-secondary);font-size:11.5px;">${kdaStr}</span>
                 <span style="color:var(--text-muted);font-size:11px;min-width:44px;text-align:right;">${dmgStr}</span>
               </div>

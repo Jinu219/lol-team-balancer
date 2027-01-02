@@ -1622,11 +1622,11 @@ function renderPlayerList() {
             <input type="checkbox" data-action="toggle-active" ${p.active ? 'checked' : ''} title="참여 여부" />
             <span class="player-index">${idxLabel}</span>
             <input type="text" class="player-name-input" data-action="edit-name" value="${escapeHtml(p.name)}" maxlength="20" />
-            <label class="player-hd-wrap" title="딜 내전 판당 핸디캡">
+            <label class="player-hd-wrap player-hd-dmg" title="딜 내전 판당 핸디캡">
               <span>딜</span>
               <input type="number" step="10" class="player-hd-input ${dmgClass}" data-action="edit-dmg" value="${p.dmgHandicap}" />
             </label>
-            <label class="player-hd-wrap" title="킬 내전 판당 핸디캡">
+            <label class="player-hd-wrap player-hd-kill" title="킬 내전 판당 핸디캡">
               <span>킬</span>
               <input type="number" step="1" class="player-hd-input ${killClass}" data-action="edit-kill" value="${p.killHandicap}" />
             </label>
@@ -2118,7 +2118,7 @@ function renderRosterModal() {
             <div class="roster-name">${escapeHtml(m.name)}${m.pubgName ? `<span class="roster-pubg-pill">${escapeHtml(m.pubgName)}</span>` : ''}${m.riotId ? ` <span style="font-size:11px;color:var(--text-muted);font-weight:500;">(${escapeHtml(m.riotId)})</span>` : ''}</div>
             <div class="roster-meta">딜 ${fmtSigned(dmg)} · 킬 ${fmtSigned(kill)}</div>
           </div>
-          <div style="display:flex;gap:4px;">
+          <div class="roster-card-actions">
             <button type="button" class="btn btn-xs ${joined ? 'btn-secondary' : 'btn-primary'}" data-roster-modal-toggle="${escapeHtml(m.name)}">
               ${joined ? '명단 제외' : '명단 추가'}
             </button>

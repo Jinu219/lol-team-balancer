@@ -1590,6 +1590,7 @@ input[type="range"] {
   gap: 8px;
   max-height: 360px;
   overflow-y: auto;
+  min-width: 0;
 }
 
 .roster-card {
@@ -1601,6 +1602,7 @@ input[type="range"] {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
 }
 .roster-card.in-lobby {
   border-color: var(--success-border);
@@ -3191,6 +3193,22 @@ input[type="range"] {
   font-size: 12px;
   padding: 2px 0;
 }
+.history-player-name-wrap {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.history-player-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.history-player-name-wrap .mvp-tag {
+  flex-shrink: 0;
+}
+
 .history-player-line img {
   width: 20px;
   height: 20px;
@@ -3621,18 +3639,37 @@ input[type="range"] {
   }
   .player-item {
     padding: 8px;
+    gap: 6px;
   }
   .player-top-row {
+    display: flex;
     flex-wrap: wrap;
-    gap: 5px;
+    align-items: center;
+    gap: 5px 6px;
   }
-  .player-name-input {
-    flex: 1 1 115px;
-    min-width: 90px;
+  .player-top-row [data-action="toggle-active"] { order: 1; }
+  .player-top-row .player-index { order: 2; }
+  .player-top-row .player-name-input {
+    order: 3;
+    flex: 1 1 calc(100% - 92px);
+    min-width: 80px;
   }
-  .player-tier-select {
+  .player-top-row .btn-icon.danger {
+    order: 4;
+    margin-left: auto;
+  }
+  .player-top-row .roster-nick-pill {
+    order: 5;
+    max-width: calc(100% - 140px);
+  }
+  .player-top-row .player-tier-select {
+    order: 6;
     width: auto;
-    min-width: 76px;
+    min-width: 72px;
+  }
+  .player-top-row .pair-btn {
+    order: 7;
+    margin-left: auto;
   }
   .player-mmr-input {
     width: 58px;
@@ -3938,12 +3975,30 @@ input[type="range"] {
   }
   #roster-input-name,
   #roster-input-riot,
+  #roster-input-pubg,
+  #roster-input-sig,
+  .roster-add-form .toggle-label,
   #btn-roster-save-member {
     grid-column: 1 / -1;
   }
   .roster-list {
     grid-template-columns: 1fr;
     max-height: 44vh;
+  }
+  .roster-card {
+    flex-wrap: wrap;
+    align-items: stretch;
+  }
+  .roster-info {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .roster-card .roster-nick-pill {
+    max-width: 100%;
+  }
+  .roster-card-actions {
+    width: 100%;
+    justify-content: flex-end;
   }
   .sync-field-row {
     flex-direction: column;

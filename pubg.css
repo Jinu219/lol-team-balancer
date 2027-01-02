@@ -1073,6 +1073,7 @@ input:focus, select:focus, textarea:focus {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: 10px;
+  min-width: 0;
 }
 .squad-column.team-a { border-top: 3px solid var(--team-a); }
 .squad-column.team-b { border-top: 3px solid var(--team-b); }
@@ -1080,6 +1081,8 @@ input:focus, select:focus, textarea:focus {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
   font-size: 12px;
   font-weight: 800;
 }
@@ -1095,6 +1098,7 @@ input:focus, select:focus, textarea:focus {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
   cursor: pointer;
 }
 .slot-card:hover { background: var(--bg-hover); }
@@ -1206,6 +1210,7 @@ input:focus, select:focus, textarea:focus {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 .race-team-score-card.team-a { border-left: 4px solid var(--team-a); }
 .race-team-score-card.team-b { border-left: 4px solid var(--team-b); }
@@ -1472,6 +1477,8 @@ input:focus, select:focus, textarea:focus {
   background: var(--bg-elevated);
   font-size: 11.5px;
   color: var(--text-secondary);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .opgg-team-stat strong {
   font-size: 12px;
@@ -1483,6 +1490,7 @@ input:focus, select:focus, textarea:focus {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 .opgg-player-grid {
   display: grid;
@@ -1498,6 +1506,7 @@ input:focus, select:focus, textarea:focus {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
 }
 .opgg-player-stat-card.team-a { border-left-color: var(--team-a); }
 .opgg-player-stat-card.team-b { border-left-color: var(--team-b); }
@@ -1505,7 +1514,8 @@ input:focus, select:focus, textarea:focus {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 2px 6px;
 }
 .opgg-ps-name {
   font-size: 12.5px;
@@ -1622,14 +1632,28 @@ input:focus, select:focus, textarea:focus {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
 }
 .roster-card.in-lobby {
   border-color: var(--success-border);
   background: var(--success-bg);
 }
-.roster-info { min-width: 0; }
-.roster-name { font-size: 13px; font-weight: 700; }
+.roster-info { min-width: 0; flex: 1 1 auto; }
+.roster-name {
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
 .roster-meta { font-size: 11.5px; color: var(--text-secondary); }
+.roster-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
 
 .discord-parse-preview {
   margin-top: 10px;
@@ -1712,6 +1736,18 @@ input:focus, select:focus, textarea:focus {
   .workspace { grid-template-columns: 1fr; }
 }
 
+@media (max-width: 768px) {
+  .player-list {
+    max-height: none;
+    overflow-y: visible;
+    padding-right: 0;
+  }
+  .opgg-feed-list {
+    max-height: none;
+    overflow-y: visible;
+  }
+}
+
 @media (max-width: 720px) {
   .match-board,
   .race-scoreboard,
@@ -1741,7 +1777,10 @@ input:focus, select:focus, textarea:focus {
   .roster-add-form.pubg-roster-form {
     grid-template-columns: 1fr 1fr;
   }
-  .roster-add-form.pubg-roster-form input[type="text"] { grid-column: 1 / -1; }
+  .roster-add-form.pubg-roster-form #roster-input-name,
+  .roster-add-form.pubg-roster-form #roster-input-pubg {
+    grid-column: 1 / -1;
+  }
   .roster-add-form.pubg-roster-form button { grid-column: 1 / -1; }
 }
 
@@ -1751,20 +1790,83 @@ input:focus, select:focus, textarea:focus {
   .top-header { display: flex; flex-wrap: wrap; padding: 10px 12px; gap: 8px; }
   .brand { flex: 1 1 100%; min-width: 0; }
   .brand-title-row { flex-wrap: wrap; gap: 6px; min-width: 0; }
+  .brand h1 { font-size: 15px; white-space: nowrap; }
   .game-switcher { max-width: 100%; flex-wrap: wrap; gap: 4px; }
   .game-switch-link { padding: 4px 8px; font-size: 11px; }
   .setting-grid-2 { grid-template-columns: 1fr; }
   .setting-field { min-width: 0; }
   .brand-sub { display: none; }
-  .header-actions { flex: 1 1 100%; justify-content: flex-start; flex-wrap: wrap; }
+  .header-actions { flex: 1 1 100%; justify-content: flex-start; flex-wrap: wrap; gap: 5px; }
+  .header-actions .btn-sm { padding: 5px 8px; font-size: 11.5px; }
   .main-view-switcher { order: 3; width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+
+  /* Player Item Mobile 2-Row Clean Layout */
+  .player-item { padding: 8px; gap: 6px; }
+  .player-top-row {
+    display: grid;
+    grid-template-columns: auto 20px minmax(0, 1fr) auto;
+    gap: 5px 6px;
+    align-items: center;
+  }
+  .player-top-row [data-action="toggle-active"] { grid-column: 1; grid-row: 1; }
+  .player-top-row .player-index { grid-column: 2; grid-row: 1; }
+  .player-top-row .player-name-input { grid-column: 3; grid-row: 1; width: 100%; min-width: 0; }
+  .player-top-row .btn-icon.danger { grid-column: 4; grid-row: 1; }
+  .player-top-row .player-hd-wrap { grid-row: 2; justify-content: space-between; }
+  .player-top-row .player-hd-wrap[data-hd-type="dmg"],
+  .player-top-row .player-hd-wrap:nth-of-type(1) { grid-column: 1 / 3; }
+  .player-top-row .player-hd-wrap:nth-of-type(2) { grid-column: 3 / 5; }
+  .player-hd-input { flex: 1 1 auto; width: 44px; min-width: 0; }
+  .player-bottom-row {
+    padding-left: 0;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .fix-controls {
+    margin-left: 0;
+    flex: 1 1 auto;
+    justify-content: flex-end;
+  }
+
+  /* Pair Builder */
+  .pair-builder-row {
+    grid-template-columns: 1fr auto 1fr;
+  }
+  #btn-add-pair {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  /* Arena Toolbar & Squad Cards */
+  .arena-toolbar { flex-direction: column; align-items: stretch; gap: 8px; }
   .arena-cta-group { display: grid; grid-template-columns: 1fr 1fr; width: 100%; gap: 6px; }
   .arena-cta-group .btn-roll { grid-column: 1 / -1; }
-  .opgg-team-summary-row {
-    grid-template-columns: 1fr;
+  .arena-sub-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+    width: 100%;
   }
-  .opgg-player-grid {
-    grid-template-columns: 1fr;
-  }
-  .toast-container { left: 12px; right: 12px; bottom: 12px; }
+  .arena-sub-actions .btn { width: 100%; }
+  .squad-column { padding: 8px; }
+  .slot-card { padding: 7px 9px; gap: 6px; }
+  .slot-name { font-size: 13px; }
+  .race-team-score-card { padding: 10px 11px; }
+  .race-total-val { font-size: 21px; }
+
+  .opgg-team-summary-row { grid-template-columns: 1fr; }
+  .opgg-player-grid { grid-template-columns: 1fr; }
+
+  /* Modals */
+  .modal-backdrop { padding: 10px; }
+  .modal { max-height: 92vh; display: flex; flex-direction: column; }
+  .modal-header { padding: 11px 13px; }
+  .modal-body { padding: 12px; max-height: none; flex: 1 1 auto; overflow-y: auto; }
+  .modal-footer { padding: 10px 12px; flex-wrap: wrap; }
+  .modal-footer .toggle-label { flex: 1 1 100%; margin-right: 0 !important; }
+  .roster-list { grid-template-columns: 1fr; max-height: 44vh; }
+  .roster-card { flex-wrap: wrap; align-items: stretch; }
+  .roster-info { flex: 1 1 100%; }
+  .roster-card-actions { width: 100%; justify-content: flex-end; }
+  .toast-container { left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); }
 }

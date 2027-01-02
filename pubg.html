@@ -310,6 +310,9 @@
 
           <!-- Total Race Score & Progress Banner + Quick Team Entry -->
           <div id="race-scoreboard" class="race-scoreboard"></div>
+
+          <!-- OP.GG Auto-Tracked PUBG Matches (populated by Discord Bot / Relay) -->
+          <div id="race-opgg-feed" class="race-opgg-feed"></div>
         </section>
       </section>
     </main>
@@ -372,6 +375,7 @@
         </p>
         <form id="roster-add-form" class="roster-add-form pubg-roster-form">
           <input type="text" id="roster-input-name" placeholder="이름 (예: 최혁준)" maxlength="20" required />
+          <input type="text" id="roster-input-pubg" placeholder="배그 닉 (예: onlynewjeans)" maxlength="32" title="Steam 배틀그라운드 닉네임" />
           <input type="number" id="roster-input-dmg" step="10" value="0" placeholder="딜 핸디캡 (-200)" title="판당 딜 핸디캡" />
           <input type="number" id="roster-input-kill" step="1" value="0" placeholder="킬 핸디캡 (-1)" title="판당 킬 핸디캡" />
           <button type="submit" class="btn btn-primary btn-xs">+ 등록/수정</button>

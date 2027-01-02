@@ -1537,7 +1537,7 @@ input[type="range"] {
 /* Roster Add Form & List */
 .roster-add-form {
   display: grid;
-  grid-template-columns: 105px 1fr 94px 72px 118px auto auto;
+  grid-template-columns: 92px 1fr 118px 86px 66px 108px auto auto;
   gap: 6px;
   align-items: center;
   padding: 10px;
@@ -1547,7 +1547,13 @@ input[type="range"] {
   margin-bottom: 12px;
 }
 
-@media (max-width: 900px) {
+.roster-nick-pill.pubg-pill {
+  border-color: rgba(217, 119, 6, 0.35);
+  background: rgba(217, 119, 6, 0.08);
+  color: #b45309;
+}
+
+@media (max-width: 980px) {
   .roster-add-form {
     grid-template-columns: 1fr 1fr;
   }

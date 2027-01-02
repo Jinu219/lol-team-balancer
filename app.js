@@ -269,6 +269,7 @@ const els = {
   rosterAddForm: document.getElementById('roster-add-form'),
   rosterInputName: document.getElementById('roster-input-name'),
   rosterInputRiot: document.getElementById('roster-input-riot'),
+  rosterInputPubg: document.getElementById('roster-input-pubg'),
   rosterInputTier: document.getElementById('roster-input-tier'),
   rosterInputMmr: document.getElementById('roster-input-mmr'),
   rosterInputSig: document.getElementById('roster-input-sig'),
@@ -626,6 +627,9 @@ function getRosterIdentityKeys(member) {
     const gameName = String(member.riotId).split('#')[0].trim();
     if (gameName) rawValues.push(gameName);
   }
+  if (member.pubgName) {
+    rawValues.push(member.pubgName);
+  }
   if (Array.isArray(member.aliases)) {
     rawValues.push(...member.aliases);
   }
@@ -663,6 +667,8 @@ function migratePlayerTierObj(item) {
       : '';
   const riotId = typeof item.riotId === 'string' ? item.riotId.trim() : '';
   const realName = typeof item.realName === 'string' ? item.realName.trim() : '';
+  const pubgName = typeof item.pubgName === 'string' ? item.pubgName.trim() : '';
+  const pubgUserId = typeof item.pubgUserId === 'string' ? item.pubgUserId.trim() : '';
   const aliases = parseAliasesList(item.aliases);
   const roles = Array.isArray(item.roles) ? item.roles.filter((r) => LANE_MAP[r]) : [];
   const fixTeam = item.fixTeam === 'BLUE' || item.fixTeam === 'RED' ? item.fixTeam : 'NONE';
@@ -681,6 +687,8 @@ function migratePlayerTierObj(item) {
     fearlessExempt: item.fearlessExempt !== false,
     ...(riotId ? { riotId } : {}),
     ...(realName ? { realName } : {}),
+    ...(pubgName ? { pubgName } : {}),
+    ...(pubgUserId ? { pubgUserId } : {}),
     ...(aliases.length ? { aliases } : {}),
   };
 }
@@ -2100,6 +2108,9 @@ function renderRosterModal() {
       const riotBadge = m.riotId
         ? `<span class="roster-nick-pill">${escapeHtml(m.riotId)}</span>`
         : '';
+      const pubgBadge = m.pubgName
+        ? `<span class="roster-nick-pill pubg-pill" title="Steam 배틀그라운드 닉네임">PUBG ${escapeHtml(m.pubgName)}</span>`
+        : '';
       const sigRule = m.signatureChampId
         ? { champId: m.signatureChampId, exempt: m.fearlessExempt !== false }
         : getPlayerSignatureRule(m.name);
@@ -2115,7 +2126,7 @@ function renderRosterModal() {
       return `
         <div class="roster-card ${inLobby ? 'in-lobby' : ''}">
           <div class="roster-info">
-            <div class="roster-name">${escapeHtml(m.name)} ${riotBadge}</div>
+            <div class="roster-name">${escapeHtml(m.name)} ${riotBadge} ${pubgBadge}</div>
             <div class="roster-meta">${metaStr}</div>
             ${sigHtml}
           </div>
@@ -3075,6 +3086,7 @@ function bindEvents() {
         return;
       }
       const riotIdVal = (els.rosterInputRiot?.value || '').trim();
+      const pubgNameVal = (els.rosterInputPubg?.value || '').trim();
       const tierId = els.rosterInputTier?.value || 'TIER_2';
       const tierObj = TIER_MAP[tierId] || TIER_MAP['TIER_2'];
       const parsedMmr = parseInt(els.rosterInputMmr?.value, 10);
@@ -3097,9 +3109,22 @@ function bindEvents() {
         if (prevGameName && normalizeNameKey(prevGameName) !== normalizeNameKey(nextGameName)) {
           preservedAliases.push(prevGameName);
         }
+        const prevPubg = String(target.pubgName || '').trim();
+        if (prevPubg && normalizeNameKey(prevPubg) !== normalizeNameKey(pubgNameVal)) {
+          preservedAliases.push(prevPubg);
+        }
         target.name = cleanName;
         target.realName = cleanName;
         target.riotId = riotIdVal;
+        if (pubgNameVal) {
+          if (normalizeNameKey(prevPubg) !== normalizeNameKey(pubgNameVal)) {
+            target.pubgUserId = '';
+          }
+          target.pubgName = pubgNameVal;
+        } else {
+          delete target.pubgName;
+          delete target.pubgUserId;
+        }
         target.aliases = parseAliasesList(preservedAliases);
         target.tier = tierObj.id;
         target.mmr = finalMmr;
@@ -3112,6 +3137,7 @@ function bindEvents() {
           name: cleanName,
           realName: cleanName,
           riotId: riotIdVal,
+          ...(pubgNameVal ? { pubgName: pubgNameVal } : {}),
           aliases: [],
           tier: tierObj.id,
           mmr: finalMmr,
@@ -3137,6 +3163,7 @@ function bindEvents() {
       editingRosterId = null;
       if (els.rosterInputName) els.rosterInputName.value = '';
       if (els.rosterInputRiot) els.rosterInputRiot.value = '';
+      if (els.rosterInputPubg) els.rosterInputPubg.value = '';
       if (els.rosterInputMmr) els.rosterInputMmr.value = TIER_MAP[els.rosterInputTier?.value || 'TIER_2']?.mmr || 1300;
       if (els.rosterInputSig) els.rosterInputSig.value = '';
       if (els.rosterInputExempt) els.rosterInputExempt.checked = true;
@@ -3201,6 +3228,7 @@ function bindEvents() {
       editingRosterId = member.id;
       if (els.rosterInputName) els.rosterInputName.value = member.name;
       if (els.rosterInputRiot) els.rosterInputRiot.value = member.riotId || '';
+      if (els.rosterInputPubg) els.rosterInputPubg.value = member.pubgName || '';
       if (els.rosterInputTier) els.rosterInputTier.value = member.tier || 'TIER_2';
       if (els.rosterInputMmr) els.rosterInputMmr.value = Number.isFinite(Number(member.mmr)) ? member.mmr : (TIER_MAP[member.tier]?.mmr || 1300);
       if (els.rosterInputSig) els.rosterInputSig.value = member.signatureChampId || '';

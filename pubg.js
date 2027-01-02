@@ -23,14 +23,15 @@ const DEFAULT_ROOM_ID = 'main';
 
 // Default PUBG handicaps & common nicknames/aliases
 const DEFAULT_HANDICAPS = [
-  { canonical: '최혁준', aliases: ['혁준', '최혁준', 'futuremalbo'], dmg: -200, kill: -2 },
-  { canonical: '남경민', aliases: ['경민', '남경민', 'turbulence', '과거에 사는 사람'], dmg: -100, kill: -1 },
-  { canonical: '이진우', aliases: ['진우', '이진우', 'qpwksnekd'], dmg: -100, kill: -1 },
-  { canonical: '이루하', aliases: ['루하', '이루하', 'dallgomyee'], dmg: -50, kill: -1 },
-  { canonical: '송보민', aliases: ['보민', '뽀민', '뽀민이', '송보민', 'Akapne'], dmg: -200, kill: -2 },
-  { canonical: '윤도현', aliases: ['도현', '윤도현', '기본에충실'], dmg: -200, kill: -2 },
-  { canonical: '임동윤', aliases: ['동윤', '임동윤', '생쇼메이커'], dmg: -100, kill: -1 },
-  { canonical: '오승민', aliases: ['승민', '오승민', '큰나무아래'], dmg: -50, kill: -1 },
+  { canonical: '최혁준', aliases: ['혁준', '최혁준', 'futuremalbo', 'onlynewjeans'], pubgName: 'onlynewjeans', dmg: -200, kill: -2 },
+  { canonical: '남경민', aliases: ['경민', '남경민', 'turbulence', '과거에 사는 사람', 'bolleyea'], pubgName: 'bolleyea', dmg: -100, kill: -1 },
+  { canonical: '이진우', aliases: ['진우', '이진우', 'qpwksnekd', 'RulinS'], pubgName: 'RulinS', dmg: -100, kill: -1 },
+  { canonical: '이루하', aliases: ['루하', '이루하', 'dallgomyee'], pubgName: 'dallgomyee', dmg: -50, kill: -1 },
+  { canonical: '송보민', aliases: ['보민', '뽀민', '뽀민이', '송보민', 'Akapne', 'Welcome-BangSoo'], pubgName: 'Welcome-BangSoo', dmg: -200, kill: -2 },
+  { canonical: '윤도현', aliases: ['도현', '윤도현', '기본에충실', 'sdktjs-sdko'], pubgName: 'sdktjs-sdko', dmg: -200, kill: -2 },
+  { canonical: '임동윤', aliases: ['동윤', '임동윤', '생쇼메이커', 'hahahahaha627'], pubgName: 'hahahahaha627', dmg: -100, kill: -1 },
+  { canonical: '오승민', aliases: ['승민', '오승민', '큰나무아래', 'sGch-_9s'], pubgName: 'sGch-_9s', dmg: -50, kill: -1 },
+  { canonical: '전재영', aliases: ['재영', '전재영', 'A_hyeon_0411'], pubgName: 'A_hyeon_0411', dmg: -200, kill: -1 },
   { canonical: '전민규', aliases: ['민규', '전민규', '은지폭주'], dmg: 0, kill: 0 },
   { canonical: '이호형', aliases: ['호형', '이호형', '호디악'], dmg: 0, kill: 0 },
   { canonical: '배진환', aliases: ['진환', '배진환', 'YKKZ'], dmg: 0, kill: 0 },
@@ -62,6 +63,12 @@ const state = {
   race: {
     teamExprA: '',
     teamExprB: '',
+  },
+  opggTracker: {
+    appliedMatchIds: [],
+    lastSyncAt: 0,
+    lastError: '',
+    recentMatches: [],
   },
   history: [], // saved race summaries
   cloud: {
@@ -171,6 +178,7 @@ const els = {
   btnResetRace: $('btn-reset-race'),
   btnSaveRace: $('btn-save-race'),
   raceScoreboard: $('race-scoreboard'),
+  raceOpggFeed: $('race-opgg-feed'),
 
   pubgKpiStrip: $('pubg-kpi-strip'),
   pubgHistoryList: $('pubg-history-list'),
@@ -183,6 +191,7 @@ const els = {
   modalRoster: $('modal-roster'),
   rosterAddForm: $('roster-add-form'),
   rosterInputName: $('roster-input-name'),
+  rosterInputPubg: $('roster-input-pubg'),
   rosterInputDmg: $('roster-input-dmg'),
   rosterInputKill: $('roster-input-kill'),
   rosterList: $('roster-list'),
@@ -256,7 +265,7 @@ function findRosterMember(rawName) {
   if (!key) return null;
   for (const m of state.roster) {
     if (!m || !m.name) continue;
-    const candidates = [m.name, m.realName, m.riotId, String(m.riotId || '').split('#')[0]];
+    const candidates = [m.name, m.realName, m.riotId, String(m.riotId || '').split('#')[0], m.pubgName];
     if (Array.isArray(m.aliases)) candidates.push(...m.aliases);
     if (candidates.some((c) => normalizeKey(c) === key)) {
       return m;
@@ -326,6 +335,11 @@ function ensureRaceState() {
   }
   if (typeof state.race.teamExprA !== 'string') state.race.teamExprA = '';
   if (typeof state.race.teamExprB !== 'string') state.race.teamExprB = '';
+  if (!state.opggTracker || typeof state.opggTracker !== 'object') {
+    state.opggTracker = { appliedMatchIds: [], lastSyncAt: 0, lastError: '', recentMatches: [] };
+  }
+  if (!Array.isArray(state.opggTracker.appliedMatchIds)) state.opggTracker.appliedMatchIds = [];
+  if (!Array.isArray(state.opggTracker.recentMatches)) state.opggTracker.recentMatches = [];
 }
 
 // =========================================================
@@ -540,6 +554,7 @@ function buildPubgCloudPayload() {
     settings: state.settings,
     currentMatch: state.currentMatch,
     race: state.race,
+    opggTracker: state.opggTracker,
     history: state.history,
   };
 }
@@ -554,6 +569,14 @@ function applyPubgCloudPayload(data) {
   state.currentMatch = data.currentMatch ? normalizeMatch(data.currentMatch) : null;
   if (data.race && typeof data.race === 'object') {
     state.race = normalizeRaceState(data.race);
+  }
+  if (data.opggTracker && typeof data.opggTracker === 'object') {
+    state.opggTracker = {
+      appliedMatchIds: Array.isArray(data.opggTracker.appliedMatchIds) ? data.opggTracker.appliedMatchIds : [],
+      lastSyncAt: Number(data.opggTracker.lastSyncAt) || 0,
+      lastError: String(data.opggTracker.lastError || ''),
+      recentMatches: Array.isArray(data.opggTracker.recentMatches) ? data.opggTracker.recentMatches : [],
+    };
   }
   if (Array.isArray(data.history)) {
     state.history = data.history;
@@ -619,10 +642,14 @@ async function pushSharedRoster(updatedRoster) {
       const key = normalizeKey(item.name);
       const prev = byName.get(key);
       if (prev) {
+        const nextPubg = typeof item.pubgName === 'string' ? item.pubgName.trim() : prev.pubgName || '';
+        const pubgChanged = nextPubg && normalizeKey(nextPubg) !== normalizeKey(prev.pubgName || '');
         byName.set(key, {
           ...prev,
           pubgDmgHandicap: Number(item.pubgDmgHandicap) || 0,
           pubgKillHandicap: Number(item.pubgKillHandicap) || 0,
+          ...(nextPubg ? { pubgName: nextPubg } : {}),
+          ...(pubgChanged ? { pubgUserId: '' } : {}),
         });
       } else {
         byName.set(key, {
@@ -630,6 +657,7 @@ async function pushSharedRoster(updatedRoster) {
           name: item.name,
           realName: item.name,
           riotId: item.riotId || '',
+          ...(item.pubgName ? { pubgName: item.pubgName.trim() } : {}),
           aliases: Array.isArray(item.aliases) ? item.aliases : [],
           tier: item.tier || 'UNRANKED',
           mmr: item.mmr || 1200,
@@ -1202,6 +1230,14 @@ async function rollTeams({ keepFixed = false } = {}) {
   state.ui.lastMatchSignature = getMatchSignature(res.teamA, res.teamB);
   state.currentMatch = res;
   ensureRaceState();
+  if (!keepFixed) {
+    state.opggTracker = {
+      appliedMatchIds: [],
+      lastSyncAt: 0,
+      lastError: '',
+      recentMatches: [],
+    };
+  }
   saveState();
 
   const completed = await runDrawAnimation(res);
@@ -1833,6 +1869,53 @@ function renderRaceSection() {
   els.raceScoreboard.innerHTML =
     renderScoreCard('A', 'ALPHA SQUAD (A팀)', summary.totalA, state.race.teamExprA, summary.teamHdA) +
     renderScoreCard('B', 'BRAVO SQUAD (B팀)', summary.totalB, state.race.teamExprB, summary.teamHdB);
+
+  renderOpggFeed();
+}
+
+function renderOpggFeed() {
+  if (!els.raceOpggFeed) return;
+  const tracker = state.opggTracker || {};
+  const matches = Array.isArray(tracker.recentMatches) ? tracker.recentMatches : [];
+  const lastSyncStr = tracker.lastSyncAt
+    ? new Date(tracker.lastSyncAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    : '대기 중';
+
+  if (matches.length === 0 && !tracker.lastSyncAt && !tracker.lastError) {
+    els.raceOpggFeed.innerHTML =
+      '<div class="opgg-feed-head"><span class="opgg-feed-title">OP.GG 스팀 전적 자동 반영</span><span>게임 종료 후 OP.GG 반영 시 봇이 자동으로 팀 스코어에 합산합니다. (수동: /배그 전적동기화)</span></div>';
+    return;
+  }
+
+  const rowsHtml = matches
+    .slice(0, 12)
+    .map((m) => {
+      const teamLabel = m.teamKey === 'A' ? 'ALPHA (A팀)' : 'BRAVO (B팀)';
+      const cls = m.teamKey === 'A' ? 'team-a' : 'team-b';
+      const rankTag = m.chicken ? '1위 치킨' : m.waived ? `#${m.placement} (Top10 면제)` : `#${m.placement}`;
+      const sign = m.netDelta >= 0 ? `+${Number(m.netDelta).toLocaleString()}` : Number(m.netDelta).toLocaleString();
+      const playerLine = (m.players || [])
+        .map((p) => `${escapeHtml(p.name)} ${Number(p.damage || 0).toLocaleString()}딜/${Number(p.kills || 0)}킬`)
+        .join(' · ');
+      return `
+        <div class="opgg-match-item ${cls}">
+          <div class="opgg-match-top">
+            <span>${teamLabel} · ${escapeHtml(m.mapLabel || '매치')} · ${rankTag}</span>
+            <span class="opgg-match-net">${sign}</span>
+          </div>
+          <div class="opgg-match-players">딜 ${Number(m.rawDmg || 0).toLocaleString()} · 킬 ${Number(m.rawKill || 0)} · 핸디캡 ${Number(m.handicapApplied || 0)}${m.chickenBonus ? ` · 치킨 +${m.chickenBonus}` : ''} | ${playerLine}</div>
+        </div>
+      `;
+    })
+    .join('');
+
+  els.raceOpggFeed.innerHTML = `
+    <div class="opgg-feed-head">
+      <span class="opgg-feed-title">OP.GG 스팀 전적 자동 반영 (${matches.length}건)</span>
+      <span>최근 동기화: ${escapeHtml(lastSyncStr)}${tracker.lastError ? ` · 오류: ${escapeHtml(tracker.lastError)}` : ''}</span>
+    </div>
+    ${rowsHtml ? `<div class="opgg-feed-list">${rowsHtml}</div>` : ''}
+  `;
 }
 
 function renderHistoryView() {
@@ -1893,11 +1976,13 @@ function renderRosterModal() {
     .map((m) => {
       const joined = activeNames.has(normalizeKey(m.name));
       const defs = getDefaultHandicapsForName(m.name);
+      const dmg = Number.isFinite(Number(m.pubgDmgHandicap)) ? Number(m.pubgDmgHandicap) : defs.dmg;
+      const kill = Number.isFinite(Number(m.pubgKillHandicap)) ? Number(m.pubgKillHandicap) : defs.kill;
       return `
         <div class="roster-card${joined ? ' in-lobby' : ''}">
           <div class="roster-info">
-            <div class="roster-name">${escapeHtml(m.name)}${m.riotId ? ` <span style="font-size:11px;color:var(--text-muted);font-weight:500;">(${escapeHtml(m.riotId)})</span>` : ''}</div>
-            <div class="roster-meta">딜 ${fmtSigned(defs.dmg)} · 킬 ${fmtSigned(defs.kill)}</div>
+            <div class="roster-name">${escapeHtml(m.name)}${m.pubgName ? `<span class="roster-pubg-pill">${escapeHtml(m.pubgName)}</span>` : ''}${m.riotId ? ` <span style="font-size:11px;color:var(--text-muted);font-weight:500;">(${escapeHtml(m.riotId)})</span>` : ''}</div>
+            <div class="roster-meta">딜 ${fmtSigned(dmg)} · 킬 ${fmtSigned(kill)}</div>
           </div>
           <div style="display:flex;gap:4px;">
             <button type="button" class="btn btn-xs ${joined ? 'btn-secondary' : 'btn-primary'}" data-roster-modal-toggle="${escapeHtml(m.name)}">
@@ -2345,6 +2430,7 @@ function bindEvents() {
   // Continuous Race Scoreboard events
   els.btnResetRace?.addEventListener('click', () => {
     state.race = { teamExprA: '', teamExprB: '' };
+    state.opggTracker = { appliedMatchIds: [], lastSyncAt: 0, lastError: '', recentMatches: [] };
     saveState();
     renderRaceSection();
     showToast('누적 레이스 점수를 0으로 초기화했습니다.', 'info');
@@ -2483,13 +2569,14 @@ function bindEvents() {
     e.preventDefault();
     const name = resolveCanonicalName(els.rosterInputName.value);
     if (!name) return;
+    const pubgName = String(els.rosterInputPubg?.value || '').trim();
     const dmg = Math.round(Number(els.rosterInputDmg.value) || 0);
     const kill = Math.round(Number(els.rosterInputKill.value) || 0);
 
     const existing = findRosterMember(name);
     const payload = existing
-      ? [{ ...existing, pubgDmgHandicap: dmg, pubgKillHandicap: kill }]
-      : [{ id: uid('ros_'), name, pubgDmgHandicap: dmg, pubgKillHandicap: kill }];
+      ? [{ ...existing, pubgName: pubgName || existing.pubgName || '', pubgDmgHandicap: dmg, pubgKillHandicap: kill }]
+      : [{ id: uid('ros_'), name, ...(pubgName ? { pubgName } : {}), pubgDmgHandicap: dmg, pubgKillHandicap: kill }];
 
     const ok = await pushSharedRoster(payload);
     if (ok) {
@@ -2501,10 +2588,11 @@ function bindEvents() {
         saveState();
       }
       els.rosterInputName.value = '';
+      if (els.rosterInputPubg) els.rosterInputPubg.value = '';
       els.rosterInputDmg.value = '0';
       els.rosterInputKill.value = '0';
       renderAll();
-      showToast(`${name} 핸디캡이 공유 멤버 풀에 반영되었습니다!`, 'success');
+      showToast(`${name} 정보/핸디캡이 공유 멤버 풀에 반영되었습니다!`, 'success');
     }
   });
 
@@ -2520,9 +2608,12 @@ function bindEvents() {
       const m = state.roster.find((x) => x.name === editBtn.dataset.rosterModalEdit);
       if (!m) return;
       const defs = getDefaultHandicapsForName(m.name);
+      const dmg = Number.isFinite(Number(m.pubgDmgHandicap)) ? Number(m.pubgDmgHandicap) : defs.dmg;
+      const kill = Number.isFinite(Number(m.pubgKillHandicap)) ? Number(m.pubgKillHandicap) : defs.kill;
       els.rosterInputName.value = m.name;
-      els.rosterInputDmg.value = String(defs.dmg);
-      els.rosterInputKill.value = String(defs.kill);
+      if (els.rosterInputPubg) els.rosterInputPubg.value = m.pubgName || '';
+      els.rosterInputDmg.value = String(dmg);
+      els.rosterInputKill.value = String(kill);
       els.rosterInputName.focus();
     }
   });
